@@ -11,6 +11,18 @@ final class InkStroke: InkMark {
         case freehand, rectangle, line
     }
 
+    enum LineStyle: String, CaseIterable {
+        case solid, dashed, pencil
+
+        var title: String {
+            switch self {
+            case .solid: return "실선"
+            case .dashed: return "점선"
+            case .pencil: return "색연필"
+            }
+        }
+    }
+
     struct Fill: Equatable {
         var color: PenColor?
         var opacity = 100
@@ -20,6 +32,14 @@ final class InkStroke: InkMark {
         var color: PenColor
         var width = 4
         var fill = Fill()
+        var lineStyle: LineStyle = .solid
+    }
+
+    private struct Piece {
+        let path: CGPath
+        let bounds: CGRect
+        let flattened: CGPath
+        let distance: CGFloat
     }
 
     var style: Style
@@ -32,12 +52,16 @@ final class InkStroke: InkMark {
     private var startControl: CGPoint
     private var path = CGMutablePath()
     private var segments = 0
-    private var completed: [(path: CGPath, bounds: CGRect)] = []
+    private var completed: [Piece] = []
+    private var completedDistance: CGFloat = 0
 
     private static let edgeLayers: [(spread: CGFloat, opacity: CGFloat)] = [(1.5, 0.07), (0.75, 0.18)]
 
     // Include the soft edge and antialiasing even after the stroke is restyled.
     private static let margin = CGFloat((InkStyleMenu.widths.last ?? 4) / 2 + 3)
+    private static let dashFlatness: CGFloat = 0.1
+
+    private var pathBounds: CGRect { path.boundingBox.insetBy(dx: -Self.margin, dy: -Self.margin) }
 
     init(start: CGPoint, shape: Shape, style: Style) {
         self.style = style
@@ -107,7 +131,18 @@ final class InkStroke: InkMark {
         // Cache bounds for finished pieces so dragging a long stroke only
         // replays pieces that intersect the area being repainted.
         if segments == 64 {
-            completed.append((path, path.boundingBox.insetBy(dx: -Self.margin, dy: -Self.margin)))
+            let flattened = path.flattened(threshold: Self.dashFlatness)
+            completed.append(Piece(path: path, bounds: pathBounds, flattened: flattened, distance: completedDistance))
+            var previous = CGPoint.zero
+            flattened.applyWithBlock { element in
+                let type = element.pointee.type
+                guard type == .moveToPoint || type == .addLineToPoint else { return }
+                let point = element.pointee.points[0]
+                if type == .addLineToPoint {
+                    completedDistance += hypot(point.x - previous.x, point.y - previous.y)
+                }
+                previous = point
+            }
             path = CGMutablePath()
             path.move(to: anchor)
             segments = 0
@@ -132,15 +167,17 @@ final class InkStroke: InkMark {
         return oldBounds.union(bounds)
     }
 
-    private func linePath() -> CGPath {
+    private func linePath(includeShaft: Bool = true, includeArrow: Bool = true) -> CGPath {
         let path = CGMutablePath()
         let dx = lastSample.x - start.x
         let dy = lastSample.y - start.y
         let length = hypot(dx, dy)
         guard length > 0 else { return path }
-        path.move(to: start)
-        path.addLine(to: lastSample)
-        if isArrow {
+        if includeShaft {
+            path.move(to: start)
+            path.addLine(to: lastSample)
+        }
+        if isArrow && includeArrow {
             let back = min(18, length * 0.45)
             let halfWidth = back * 0.54
             let ux = dx / length
@@ -180,7 +217,7 @@ final class InkStroke: InkMark {
         for piece in completed where piece.bounds.intersects(dirtyRect) {
             visible.addPath(piece.path)
         }
-        if segments > 0 && path.boundingBox.insetBy(dx: -Self.margin, dy: -Self.margin).intersects(dirtyRect) {
+        if segments > 0 && pathBounds.intersects(dirtyRect) {
             visible.addPath(path)
         }
         if tipBounds.intersects(dirtyRect) {
@@ -190,11 +227,46 @@ final class InkStroke: InkMark {
         return visible
     }
 
+    private func dashedPath(in dirtyRect: CGRect) -> CGPath {
+        let width = CGFloat(style.width)
+        let lengths = [max(5, width * 1.75), max(6, width * 2)]
+        let period = lengths[0] + lengths[1]
+        let dashed = CGMutablePath()
+        switch shape {
+        case .line:
+            dashed.addPath(linePath(includeArrow: false).copy(dashingWithPhase: 0, lengths: lengths))
+            if isArrow { dashed.addPath(linePath(includeShaft: false)) }
+        case .rectangle:
+            dashed.addPath(visiblePath(in: dirtyRect).copy(dashingWithPhase: 0, lengths: lengths))
+        case .freehand:
+            // Continue the dash sequence across cached pieces and the moving tip.
+            for piece in completed where piece.bounds.intersects(dirtyRect) {
+                let phase = piece.distance.truncatingRemainder(dividingBy: period)
+                dashed.addPath(piece.flattened.copy(dashingWithPhase: phase, lengths: lengths))
+            }
+            if tipBounds.intersects(dirtyRect) || (segments > 0 && pathBounds.intersects(dirtyRect)) {
+                let tail = path.mutableCopy()!
+                tail.addQuadCurve(to: lastSample, control: startControl)
+                let phase = completedDistance.truncatingRemainder(dividingBy: period)
+                let flattened = tail.flattened(threshold: Self.dashFlatness)
+                dashed.addPath(flattened.copy(dashingWithPhase: phase, lengths: lengths))
+            }
+        }
+        return dashed
+    }
+
     func draw(in context: CGContext, dirtyRect: CGRect) {
         guard bounds.intersects(dirtyRect) else { return }
         if isDot {
             let center = CGRect(origin: lastSample, size: .zero)
             let radius = CGFloat(style.width) / 2
+            if style.lineStyle == .pencil {
+                drawPencil(in: context) { spread in
+                    let extent = radius + spread
+                    return CGPath(ellipseIn: center.insetBy(dx: -extent, dy: -extent), transform: nil)
+                }
+                return
+            }
             for layer in Self.edgeLayers {
                 let edgeRadius = radius + layer.spread
                 context.setFillColor(NSColor(white: 1, alpha: layer.opacity).cgColor)
@@ -204,15 +276,27 @@ final class InkStroke: InkMark {
             context.fillEllipse(in: center.insetBy(dx: -radius, dy: -radius))
             return
         }
-        let path = visiblePath(in: dirtyRect)
-        guard !path.isEmpty else { return }
         if shape == .rectangle, let fillColor = style.fill.color {
             let opacity = CGFloat(style.fill.opacity) / 100
             context.setFillColor(fillColor.ink.withAlphaComponent(opacity).cgColor)
-            context.addPath(path)
+            context.addPath(visiblePath(in: dirtyRect))
             context.fillPath()
         }
-        stroke(path, in: context)
+        let path = style.lineStyle == .dashed ? dashedPath(in: dirtyRect) : visiblePath(in: dirtyRect)
+        guard !path.isEmpty else { return }
+        if style.lineStyle == .pencil {
+            drawPencil(in: context) { spread in
+                path.copy(strokingWithWidth: CGFloat(style.width) + 2 * spread,
+                          lineCap: .round, lineJoin: .round, miterLimit: 1)
+            }
+        } else {
+            stroke(path, in: context)
+        }
+    }
+
+    private func drawPencil(in context: CGContext, outline: (CGFloat) -> CGPath) {
+        InkGrain.draw(outline(1.25), color: style.color, opacity: 0.42, in: context)
+        InkGrain.draw(outline(0), color: style.color, opacity: 1, in: context)
     }
 
     private func stroke(_ path: CGPath, in context: CGContext) {

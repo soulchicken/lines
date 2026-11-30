@@ -110,17 +110,12 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         addCursorRect(bounds, cursor: drawingCursor)
     }
 
-    private var widthPreferenceKey: String {
-        switch tool {
-        case .line: return "lineWidth"
-        case .rectangle: return "rectangleWidth"
-        default: return "penWidth"
+    private func strokePreferencePrefix(for shape: InkStroke.Shape) -> String {
+        switch shape {
+        case .freehand: return "pen"
+        case .line: return "line"
+        case .rectangle: return "rectangle"
         }
-    }
-
-    private var strokeWidth: Int {
-        let saved = UserDefaults.standard.integer(forKey: widthPreferenceKey)
-        return InkStyleMenu.widths.contains(saved) ? saved : 4
     }
 
     private var rectangleFill: InkStroke.Fill {
@@ -137,7 +132,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
     }
 
-    private var strokeShape: InkStroke.Shape {
+    private func strokeShape(for tool: Tool) -> InkStroke.Shape {
         switch tool {
         case .line: return .line
         case .rectangle: return .rectangle
@@ -145,9 +140,14 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
     }
 
-    private var defaultStrokeStyle: InkStroke.Style {
-        InkStroke.Style(color: palette.selected, width: strokeWidth,
-                        fill: tool == .rectangle ? rectangleFill : InkStroke.Fill())
+    private func defaultStrokeStyle(for shape: InkStroke.Shape) -> InkStroke.Style {
+        let key = strokePreferencePrefix(for: shape)
+        let defaults = UserDefaults.standard
+        let width = defaults.integer(forKey: key + "Width")
+        let lineStyle = defaults.string(forKey: key + "LineStyle").flatMap(InkStroke.LineStyle.init(rawValue:))
+        return InkStroke.Style(color: palette.selected, width: InkStyleMenu.widths.contains(width) ? width : 4,
+                               fill: shape == .rectangle ? rectangleFill : InkStroke.Fill(),
+                               lineStyle: lineStyle ?? .solid)
     }
 
     private var defaultTextStyle: InkText.Style {
@@ -196,10 +196,11 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             }
         }
         if tool == .laser { return nil }
-        let key = widthPreferenceKey
-        let shape = strokeShape
-        return InkStyleMenu.stroke(defaultStrokeStyle, shape: shape) { [weak self] style in
-            UserDefaults.standard.set(style.width, forKey: key)
+        let shape = strokeShape(for: tool)
+        let key = strokePreferencePrefix(for: shape)
+        return InkStyleMenu.stroke(defaultStrokeStyle(for: shape), shape: shape) { [weak self] style in
+            UserDefaults.standard.set(style.width, forKey: key + "Width")
+            UserDefaults.standard.set(style.lineStyle.rawValue, forKey: key + "LineStyle")
             if shape == .rectangle { self?.rectangleFill = style.fill }
             self?.palette.select(style.color)
         }
@@ -207,13 +208,19 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private func toolColorMenu(for tool: Tool) -> NSMenu {
         switch tool {
-        case .pen, .line:
-            return palette.makeMenu()
-        case .rectangle:
+        case .pen, .line, .rectangle:
+            let shape = strokeShape(for: tool)
+            let style = defaultStrokeStyle(for: shape)
+            let key = strokePreferencePrefix(for: shape) + "LineStyle"
             let menu = palette.makeMenu()
             menu.addItem(.separator())
-            InkStyleMenu.addFill(to: menu, selected: rectangleFill) { [weak self] fill in
-                self?.rectangleFill = fill
+            InkStyleMenu.addLineStyle(to: menu, selected: style.lineStyle, color: style.color) { lineStyle in
+                UserDefaults.standard.set(lineStyle.rawValue, forKey: key)
+            }
+            if shape == .rectangle {
+                InkStyleMenu.addFill(to: menu, selected: style.fill) { [weak self] fill in
+                    self?.rectangleFill = fill
+                }
             }
             return menu
         case .text:
@@ -306,8 +313,8 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             }
             return
         }
-        let shape = strokeShape
-        let stroke = InkStroke(start: point, shape: shape, style: defaultStrokeStyle)
+        let shape = strokeShape(for: tool)
+        let stroke = InkStroke(start: point, shape: shape, style: defaultStrokeStyle(for: shape))
         if shape == .freehand { record(stroke) }
         live.stroke = stroke
         live.setNeedsDisplay(stroke.tipBounds)

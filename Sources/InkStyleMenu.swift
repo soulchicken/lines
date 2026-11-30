@@ -18,6 +18,11 @@ enum InkStyleMenu {
             updated.width = width
             apply(updated)
         }
+        addLineStyle(to: menu, selected: style.lineStyle, color: style.color) { lineStyle in
+            var updated = style
+            updated.lineStyle = lineStyle
+            apply(updated)
+        }
         if shape == .rectangle {
             addFill(to: menu, selected: style.fill) { fill in
                 var updated = style
@@ -53,6 +58,23 @@ enum InkStyleMenu {
             menu.addItem(item)
         }
         return menu
+    }
+
+    static func addLineStyle(to menu: NSMenu, selected: InkStroke.LineStyle, color: PenColor,
+                             apply: @escaping (InkStroke.LineStyle) -> Void) {
+        addChoices(to: menu, title: "선 스타일", values: InkStroke.LineStyle.allCases, selected: selected,
+                   label: { $0.title }, image: { lineSample($0, color: color) }, apply: apply)
+    }
+
+    private static func lineSample(_ lineStyle: InkStroke.LineStyle, color: PenColor) -> NSImage {
+        NSImage(size: NSSize(width: 40, height: 14), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let style = InkStroke.Style(color: color, width: 3, lineStyle: lineStyle)
+            let stroke = InkStroke(start: CGPoint(x: rect.minX + 4, y: rect.midY), shape: .line, style: style)
+            _ = stroke.append(CGPoint(x: rect.maxX - 4, y: rect.midY))
+            stroke.draw(in: context, dirtyRect: rect)
+            return true
+        }
     }
 
     static func addFill(to menu: NSMenu, selected: InkStroke.Fill, apply: @escaping (InkStroke.Fill) -> Void) {
@@ -91,11 +113,14 @@ enum InkStyleMenu {
 
     private static func addChoices<Value: Equatable>(to menu: NSMenu, title: String, values: [Value],
                                                      selected: Value, label: (Value) -> String,
+                                                     image: ((Value) -> NSImage)? = nil,
                                                      apply: @escaping (Value) -> Void) {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let submenu = NSMenu(title: title)
         for value in values {
-            submenu.addItem(StyleMenuItem(label(value), isSelected: value == selected) { apply(value) })
+            let choice = StyleMenuItem(label(value), isSelected: value == selected) { apply(value) }
+            choice.image = image?(value)
+            submenu.addItem(choice)
         }
         item.submenu = submenu
         menu.addItem(item)
