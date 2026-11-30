@@ -9,7 +9,7 @@ Conventional Commits 형식을 사용한다. `feat`, `fix`, `docs`처럼 변경�
 ## 빌드와 실행
 
 - macOS 14 이상과 Xcode Command Line Tools를 사용한다. 프로젝트 루트에서 `make`를 실행하면 Swift 소스를 컴파일하고 `Lines.app`을 로컬 서명한다.
-- `make run`으로 실행한다. 이전 버전이 이미 실행 중이면 필기를 마치고 메뉴 막대에서 **Lines 종료**를 선택한 뒤 새 빌드를 연다.
+- 기능을 추가한 뒤에는 `make run`으로 새 빌드를 실행한다. 이전 버전이 이미 실행 중이면 필기를 마치고 메뉴 막대에서 **Lines 종료**를 선택한 뒤 새 빌드를 연다.
 - 번들 서명은 `codesign --verify --deep --strict Lines.app`으로 확인한다. `Lines.app/`과 `.build/`는 로컬 빌드 산출물이다.
 
 ## 코드 위치
