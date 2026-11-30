@@ -12,9 +12,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let palette = PenPalette()
     private var shortcuts = Shortcuts()
     private var settings: ShortcutSettings?
-    private var shortcutMonitor: Any?
+    private var inputMonitor: Any?
     private var statusItem: NSStatusItem!
     private(set) var panel: InkPanel?
+    private var appBeforeFinishConfirmation: NSRunningApplication?
     private var handler: EventHandlerRef?
     private var hotKey: EventHotKeyRef?
     private var hotKeyID: UInt32 = 0
@@ -45,14 +46,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      keyEquivalent: "q").target = NSApp
         statusItem.menu = menu
         _ = registerToggle(shortcuts[.toggle])
-        shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.handleKey(event) == true ? nil : event
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return event }
+            if event.type == .keyDown { return self.handleKey(event) ? nil : event }
+            guard let panel = self.panel, let sheet = panel.attachedSheet, event.window === panel else { return event }
+            panel.endSheet(sheet, returnCode: .cancel)
+            return nil
         }
         updateStatus()
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window = event.window ?? NSApp.keyWindow else { return false }
+        if let panel, let sheet = panel.attachedSheet, window === panel || window === sheet {
+            if window === panel { return true }
+            if let key = KeyBinding(event: event), key.modifiers == 0,
+               key.code == UInt32(kVK_Return) || key.code == UInt32(kVK_ANSI_KeypadEnter) {
+                // An AppKit destructive button does not get the default Return action.
+                if !event.isARepeat { panel.endSheet(sheet, returnCode: .alertFirstButtonReturn) }
+                return true
+            }
+            return event.isARepeat && event.keyCode == UInt16(kVK_Escape)
+        }
         let inSettings = window === settings?.window
         if inSettings, settings?.handle(event) == true { return true }
         guard inSettings || (window === panel && panel?.isVisible == true),
@@ -87,12 +102,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         guard let action = shortcuts.action(for: key), action != .toggle else { return false }
-        panel?.perform(action)
+        if action == .finish {
+            if !event.isARepeat, let panel { confirmFinishInk(in: panel) }
+        } else {
+            panel?.perform(action)
+        }
         return true
     }
 
     @objc private func openSettings() {
-        guard !isCapturing else { return }
+        guard !isCapturing, panel?.attachedSheet == nil else { return }
         panel?.canvas.commitText()
         if settings == nil {
             let controller = ShortcutSettings(binding: { [unowned self] in self.shortcuts[$0] },
@@ -134,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func toggleInk() {
-        guard !isCapturing else { return }
+        guard !isCapturing, panel?.attachedSheet == nil else { return }
         settings?.window.orderOut(nil)
         if panel != nil {
             finishInk()
@@ -153,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleLaser() {
-        guard !isCapturing else { return }
+        guard !isCapturing, panel?.attachedSheet == nil else { return }
         if panel == nil { toggleInk() }
         if panel?.isVisible == false {
             settings?.window.orderOut(nil)
@@ -164,7 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func captureScreen() {
         let screen = panel?.screen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-        guard !isCapturing, let screen,
+        guard !isCapturing, panel?.attachedSheet == nil, let screen,
               let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         else { return }
         isCapturing = true
@@ -212,14 +231,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.makeFirstResponder(panel.canvas)
     }
 
+    private func confirmFinishInk(in panel: InkPanel) {
+        // AppKit activates Lines for the sheet. Remember where to return when ink ends.
+        let frontmostApp = NSWorkspace.shared.frontmostApplication
+        if frontmostApp != .current { appBeforeFinishConfirmation = frontmostApp }
+        let alert = NSAlert()
+        alert.messageText = "정말 끌까요?"
+        alert.informativeText = "필기를 마치면 화면의 필기 내용이 지워집니다."
+        alert.addButton(withTitle: "필기 마치기").hasDestructiveAction = true
+        let keepDrawing = alert.addButton(withTitle: "계속 필기")
+        keepDrawing.keyEquivalent = "\u{1b}"
+        alert.beginSheetModal(for: panel) { [weak self] response in
+            if response == .alertFirstButtonReturn { self?.finishInk() }
+        }
+    }
+
     private func finishInk() {
         panel?.orderOut(nil)
         panel = nil
+        if let appBeforeFinishConfirmation, NSWorkspace.shared.frontmostApplication == .current {
+            NSApp.yieldActivation(to: appBeforeFinishConfirmation)
+            appBeforeFinishConfirmation.activate()
+        }
+        appBeforeFinishConfirmation = nil
         updateStatus()
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
-        if panel != nil { finishInk() }
+        guard let panel else { return }
+        if let sheet = panel.attachedSheet { panel.endSheet(sheet, returnCode: .cancel) }
+        finishInk()
     }
 
     private func updateStatus() {
@@ -294,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let shortcutMonitor { NSEvent.removeMonitor(shortcutMonitor) }
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
         if let hotKey { UnregisterEventHotKey(hotKey) }
         if let handler { RemoveEventHandler(handler) }
     }
