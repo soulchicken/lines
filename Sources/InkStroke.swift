@@ -11,9 +11,15 @@ final class InkStroke: InkMark {
         case freehand, rectangle, line
     }
 
+    struct Fill: Equatable {
+        var color: PenColor?
+        var opacity = 100
+    }
+
     struct Style: Equatable {
         var color: PenColor
         var width = 4
+        var fill = Fill()
     }
 
     var style: Style
@@ -33,8 +39,8 @@ final class InkStroke: InkMark {
     // Include the soft edge and antialiasing even after the stroke is restyled.
     private static let margin = CGFloat((InkStyleMenu.widths.last ?? 4) / 2 + 3)
 
-    init(start: CGPoint, color: PenColor, shape: Shape = .freehand, width: Int = 4) {
-        style = Style(color: color, width: width)
+    init(start: CGPoint, shape: Shape, style: Style) {
+        self.style = style
         self.shape = shape
         self.start = start
         bounds = CGRect(origin: start, size: .zero).insetBy(dx: -Self.margin, dy: -Self.margin)
@@ -154,8 +160,9 @@ final class InkStroke: InkMark {
         let hitArea = CGRect(origin: point, size: .zero).insetBy(dx: -width / 2, dy: -width / 2)
         guard bounds.intersects(hitArea) else { return false }
         if isDot { return hypot(point.x - lastSample.x, point.y - lastSample.y) <= width / 2 }
-        let outline = visiblePath(in: hitArea).copy(strokingWithWidth: width, lineCap: .round,
-                                                    lineJoin: .round, miterLimit: 1)
+        let path = visiblePath(in: hitArea)
+        if shape == .rectangle, style.fill.color != nil, path.contains(point) { return true }
+        let outline = path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
         return outline.contains(point)
     }
 
@@ -198,7 +205,14 @@ final class InkStroke: InkMark {
             return
         }
         let path = visiblePath(in: dirtyRect)
-        if !path.isEmpty { stroke(path, in: context) }
+        guard !path.isEmpty else { return }
+        if shape == .rectangle, let fillColor = style.fill.color {
+            let opacity = CGFloat(style.fill.opacity) / 100
+            context.setFillColor(fillColor.ink.withAlphaComponent(opacity).cgColor)
+            context.addPath(path)
+            context.fillPath()
+        }
+        stroke(path, in: context)
     }
 
     private func stroke(_ path: CGPath, in context: CGContext) {

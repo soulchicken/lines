@@ -56,10 +56,9 @@ final class PenPalette: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         for item in menu.items {
-            if let color = PenColor(rawValue: item.tag) {
-                item.title = (shortcutLabels[color] ?? String(color.rawValue)) + "   " + color.name
-            }
-            item.state = item.tag == selected.rawValue ? .on : .off
+            guard let color = PenColor(rawValue: item.tag) else { continue }
+            item.title = (shortcutLabels[color] ?? String(color.rawValue)) + "   " + color.name
+            item.state = color == selected ? .on : .off
         }
     }
 

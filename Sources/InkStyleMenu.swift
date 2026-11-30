@@ -3,8 +3,10 @@ import AppKit
 enum InkStyleMenu {
     static let widths = [2, 4, 6, 8, 12]
     static let fontSizes = [14, 18, 22, 28, 36, 48, 64]
+    static let fillOpacities = [25, 50, 75, 100]
 
-    static func stroke(_ style: InkStroke.Style, apply: @escaping (InkStroke.Style) -> Void) -> NSMenu {
+    static func stroke(_ style: InkStroke.Style, shape: InkStroke.Shape,
+                       apply: @escaping (InkStroke.Style) -> Void) -> NSMenu {
         let menu = NSMenu()
         addColors(to: menu, selected: style.color) { color in
             var updated = style
@@ -15,6 +17,13 @@ enum InkStyleMenu {
             var updated = style
             updated.width = width
             apply(updated)
+        }
+        if shape == .rectangle {
+            addFill(to: menu, selected: style.fill) { fill in
+                var updated = style
+                updated.fill = fill
+                apply(updated)
+            }
         }
         return menu
     }
@@ -36,7 +45,7 @@ enum InkStyleMenu {
         return menu
     }
 
-    static func colors(selected: PenColor, apply: @escaping (PenColor) -> Void) -> NSMenu {
+    static func colors(selected: PenColor?, apply: @escaping (PenColor) -> Void) -> NSMenu {
         let menu = NSMenu(title: "색상")
         for color in PenColor.allCases {
             let item = StyleMenuItem(color.name, isSelected: color == selected) { apply(color) }
@@ -44,6 +53,28 @@ enum InkStyleMenu {
             menu.addItem(item)
         }
         return menu
+    }
+
+    static func addFill(to menu: NSMenu, selected: InkStroke.Fill, apply: @escaping (InkStroke.Fill) -> Void) {
+        func chooseColor(_ color: PenColor?) {
+            var updated = selected
+            updated.color = color
+            apply(updated)
+        }
+        let item = NSMenuItem(title: "채우기 색상", action: nil, keyEquivalent: "")
+        let submenu = colors(selected: selected.color) { chooseColor($0) }
+        submenu.title = item.title
+        submenu.insertItem(StyleMenuItem("채우기 없음", isSelected: selected.color == nil) { chooseColor(nil) }, at: 0)
+        item.submenu = submenu
+        menu.addItem(item)
+
+        guard selected.color != nil else { return }
+        addChoices(to: menu, title: "채우기 불투명도", values: fillOpacities,
+                   selected: selected.opacity, label: { "\($0)%" }) { opacity in
+            var updated = selected
+            updated.opacity = opacity
+            apply(updated)
+        }
     }
 
     static func addLaserDuration(to menu: NSMenu, selected: LaserPointerView.Duration,
