@@ -18,24 +18,45 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private enum Edit {
         case addMark
-        case clear([InkMark])
-        case replaceText(index: Int, previous: InkText)
+        case clear([Mark])
+        case replaceMark(index: Int, previous: Mark)
         case restyleStroke(InkStroke, previous: InkStroke.Style)
     }
 
-    private struct TextDrag {
+    private struct Mark {
+        let ink: InkMark
+        var offset = CGPoint.zero
+        var bounds: CGRect { ink.bounds.offsetBy(dx: offset.x, dy: offset.y) }
+
+        func contains(_ point: CGPoint) -> Bool {
+            if let stroke = ink as? InkStroke {
+                return stroke.contains(CGPoint(x: point.x - offset.x, y: point.y - offset.y))
+            }
+            return bounds.contains(point)
+        }
+
+        func draw(in context: CGContext, dirtyRect: CGRect) {
+            guard bounds.intersects(dirtyRect) else { return }
+            context.saveGState()
+            context.translateBy(x: offset.x, y: offset.y)
+            ink.draw(in: context, dirtyRect: dirtyRect.offsetBy(dx: -offset.x, dy: -offset.y))
+            context.restoreGState()
+        }
+    }
+
+    private struct MarkDrag {
         let index: Int
-        let original: InkText
+        let original: Mark
         let start: CGPoint
     }
 
     private let palette: PenPalette
-    private var marks: [InkMark] = []
+    private var marks: [Mark] = []
     private var history: [Edit] = []
     private let live = LiveInkView()
     private let laser = LaserPointerView()
     private var textDraft: (scroll: NSScrollView, editor: NSTextView, style: InkText.Style)?
-    private var textDrag: TextDrag?
+    private var markDrag: MarkDrag?
     var textEditor: NSTextView? { textDraft?.editor }
     private(set) var tool: Tool = .pen
     var isLaserActive: Bool { tool == .laser }
@@ -81,12 +102,13 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     func selectTool(_ tool: Tool) {
         guard self.tool != tool else { return }
         commitText()
-        finishTextDrag()
+        finishMarkDrag()
         finishLiveInk()
         self.tool = tool
         laser.clear()
         laser.isHidden = !isLaserActive
         window?.invalidateCursorRects(for: self)
+        updateCanvasCursor()
         onToolChange?()
     }
 
@@ -108,6 +130,23 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     override func resetCursorRects() {
         super.resetCursorRects()
         addCursorRect(bounds, cursor: drawingCursor)
+    }
+
+    func canvasCursor(at point: CGPoint, modifiers: NSEvent.ModifierFlags) -> NSCursor? {
+        guard !isLaserActive, bounds.contains(point) else { return nil }
+        if markDrag != nil { return .closedHand }
+        if toolbar.frame.contains(point) { return .arrow }
+        if let draft = textDraft {
+            return draft.scroll.frame.contains(point) ? nil : .iBeam
+        }
+        if live.stroke == nil, modifiers.contains(.command), markIndex(at: point) != nil { return .openHand }
+        return drawingCursor
+    }
+
+    func updateCanvasCursor(at location: CGPoint? = nil, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        guard !isLaserActive, let window, window.isKeyWindow else { return }
+        let point = convert(location ?? window.mouseLocationOutsideOfEventStream, from: nil)
+        canvasCursor(at: point, modifiers: modifiers)?.set()
     }
 
     private func strokePreferencePrefix(for shape: InkStroke.Shape) -> String {
@@ -159,11 +198,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     }
 
     private func markIndex(at point: CGPoint) -> Int? {
-        marks.indices.reversed().first { index in
-            let mark = marks[index]
-            if let stroke = mark as? InkStroke { return stroke.contains(point) }
-            return mark.bounds.contains(point)
-        }
+        marks.indices.reversed().first { marks[$0].contains(point) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -179,12 +214,12 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private func annotationMenu(at point: CGPoint) -> NSMenu? {
         if let index = markIndex(at: point) {
-            if let text = marks[index] as? InkText {
+            if let text = marks[index].ink as? InkText {
                 return InkStyleMenu.text(text.style) { [weak self] style in
                     self?.restyleText(at: index, to: style)
                 }
             }
-            if let stroke = marks[index] as? InkStroke {
+            if let stroke = marks[index].ink as? InkStroke {
                 return InkStyleMenu.stroke(stroke.style, shape: stroke.shape) { [weak self, weak stroke] style in
                     if let stroke { self?.restyleStroke(stroke, to: style) }
                 }
@@ -249,20 +284,26 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     }
 
     private func restyleStroke(_ stroke: InkStroke, to style: InkStroke.Style) {
-        guard stroke.style != style else { return }
+        guard stroke.style != style,
+              let mark = marks.first(where: { ($0.ink as? InkStroke) === stroke }) else { return }
+        finishMarkDrag()
         finishLiveInk()
         history.append(.restyleStroke(stroke, previous: stroke.style))
         stroke.style = style
-        setNeedsDisplay(stroke.bounds)
+        setNeedsDisplay(mark.bounds)
+        updateCanvasCursor()
     }
 
     private func restyleText(at index: Int, to style: InkText.Style) {
-        guard marks.indices.contains(index), let original = marks[index] as? InkText,
-              original.style != style, let updated = original.restyled(style, within: bounds) else { return }
-        finishTextDrag()
-        history.append(.replaceText(index: index, previous: original))
-        marks[index] = updated
+        guard marks.indices.contains(index) else { return }
+        let original = marks[index]
+        guard let text = original.ink as? InkText, text.style != style,
+              let updated = text.restyled(style, at: original.bounds.origin, within: bounds) else { return }
+        finishMarkDrag()
+        history.append(.replaceMark(index: index, previous: original))
+        marks[index] = Mark(ink: updated)
         setNeedsDisplay(original.bounds.union(updated.bounds).insetBy(dx: -1, dy: -1))
+        updateCanvasCursor()
     }
 
     private func storeTextStyle(_ style: InkText.Style) {
@@ -300,15 +341,18 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             laser.press(at: point)
             return
         }
+        finishMarkDrag()
+        if textDraft != nil {
+            commitText()
+            return
+        }
+        if event.modifierFlags.contains(.command), let index = markIndex(at: point) {
+            finishLiveInk()
+            markDrag = MarkDrag(index: index, original: marks[index], start: point)
+            return
+        }
         if tool == .text {
-            finishTextDrag()
-            if textDraft != nil {
-                commitText()
-            } else if let index = marks.indices.reversed().first(where: {
-                marks[$0] is InkText && marks[$0].bounds.contains(point)
-            }), let text = marks[index] as? InkText {
-                textDrag = TextDrag(index: index, original: text, start: point)
-            } else {
+            if !marks.contains(where: { $0.ink is InkText && $0.bounds.contains(point) }) {
                 beginText(at: point)
             }
             return
@@ -326,13 +370,18 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             laser.drag(to: point)
             return
         }
-        if let drag = textDrag {
-            let previous = marks[drag.index].bounds
-            let moved = drag.original.moved(dx: point.x - drag.start.x, dy: point.y - drag.start.y, within: bounds)
-            if previous != moved.bounds {
-                marks[drag.index] = moved
-                setNeedsDisplay(previous.insetBy(dx: -1, dy: -1))
-                setNeedsDisplay(moved.bounds.insetBy(dx: -1, dy: -1))
+        if let drag = markDrag {
+            let originalBounds = drag.original.bounds
+            // Existing ink can touch the canvas edge. A grab alone should leave it in place.
+            let dx = min(max(point.x - drag.start.x, min(0, bounds.minX - originalBounds.minX)),
+                         max(0, bounds.maxX - originalBounds.maxX))
+            let dy = min(max(point.y - drag.start.y, min(0, bounds.minY - originalBounds.minY)),
+                         max(0, bounds.maxY - originalBounds.maxY))
+            let offset = CGPoint(x: drag.original.offset.x + dx, y: drag.original.offset.y + dy)
+            if marks[drag.index].offset != offset {
+                let previous = marks[drag.index].bounds
+                marks[drag.index].offset = offset
+                setNeedsDisplay(previous.union(marks[drag.index].bounds).insetBy(dx: -1, dy: -1))
             }
             return
         }
@@ -351,20 +400,20 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             return
         }
         mouseDragged(with: event)
-        finishTextDrag()
+        finishMarkDrag()
         finishLiveInk()
     }
 
-    private func finishTextDrag() {
-        guard let drag = textDrag else { return }
-        textDrag = nil
-        if marks[drag.index].bounds.origin != drag.original.bounds.origin {
-            history.append(.replaceText(index: drag.index, previous: drag.original))
+    private func finishMarkDrag() {
+        guard let drag = markDrag else { return }
+        markDrag = nil
+        if marks[drag.index].offset != drag.original.offset {
+            history.append(.replaceMark(index: drag.index, previous: drag.original))
         }
     }
 
     private func record(_ mark: InkMark) {
-        marks.append(mark)
+        marks.append(Mark(ink: mark))
         history.append(.addMark)
     }
 
@@ -412,6 +461,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         refreshToolbarColor()
         window?.makeFirstResponder(self)
         draft.scroll.removeFromSuperview()
+        updateCanvasCursor()
     }
 
     private func finishLiveInk() {
@@ -443,7 +493,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     func undoLastEdit() {
         if textDraft != nil { cancelText(); return }
-        finishTextDrag()
+        finishMarkDrag()
         if let shape = live.stroke, shape.shape != .freehand {
             discardLiveInk()
             if shape.hasInk { return }
@@ -453,20 +503,22 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         switch edit {
         case .addMark: marks.removeLast()
         case .clear(let previous): marks = previous
-        case .replaceText(let index, let previous): marks[index] = previous
+        case .replaceMark(let index, let previous): marks[index] = previous
         case .restyleStroke(let stroke, let previous): stroke.style = previous
         }
         needsDisplay = true
+        updateCanvasCursor()
     }
 
     func clear() {
         cancelText()
-        finishTextDrag()
+        finishMarkDrag()
         discardLiveInk()
         guard !marks.isEmpty else { return }
         history.append(.clear(marks))
         marks.removeAll()
         needsDisplay = true
+        updateCanvasCursor()
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -476,7 +528,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         if let context = NSGraphicsContext.current?.cgContext {
             context.saveGState()
             for mark in marks {
-                if let stroke = mark as? InkStroke, stroke === live.stroke { continue }
+                if let stroke = mark.ink as? InkStroke, stroke === live.stroke { continue }
                 mark.draw(in: context, dirtyRect: dirtyRect)
             }
             context.restoreGState()
@@ -500,6 +552,7 @@ final class InkPanel: NSPanel {
         setFrame(screen.frame, display: false)
         isOpaque = false
         backgroundColor = .clear
+        acceptsMouseMovedEvents = true
         hasShadow = false
         hidesOnDeactivate = false
         isMovable = false
@@ -515,6 +568,7 @@ final class InkPanel: NSPanel {
 
     override func becomeKey() {
         super.becomeKey()
+        canvas.updateCanvasCursor()
         if previousCoalescing == nil {
             previousCoalescing = NSEvent.isMouseCoalescingEnabled
             NSEvent.isMouseCoalescingEnabled = false
@@ -526,6 +580,16 @@ final class InkPanel: NSPanel {
             canvas.updateArrowPreview(event.modifierFlags)
         }
         super.sendEvent(event)
+        switch event.type {
+        case .flagsChanged:
+            canvas.updateCanvasCursor(modifiers: event.modifierFlags)
+        case .cursorUpdate:
+            canvas.updateCanvasCursor()
+        case .mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp:
+            canvas.updateCanvasCursor(at: event.locationInWindow, modifiers: event.modifierFlags)
+        default:
+            break
+        }
     }
 
     override func resignKey() {

@@ -77,10 +77,11 @@ final class InkToolbar: NSStackView {
             button.layer?.backgroundColor = tool == mode
                 ? NSColor.white.withAlphaComponent(0.16).cgColor : nil
         }
-        pen.toolTip = "펜 선택 (" + shortcuts[.pen].label + ")"
-        line.toolTip = "직선 선택 (" + shortcuts[.line].label + ") · ⌥를 누른 채 드래그하면 화살표"
-        rectangle.toolTip = "사각형 선택 (" + shortcuts[.rectangle].label + ")"
-        text.toolTip = "텍스트 선택 (" + shortcuts[.text].label + ") · 클릭하여 입력하거나 기존 글을 드래그해 이동"
+        let moveHint = " · ⌘를 누른 채 기존 필기를 드래그해 이동"
+        pen.toolTip = "펜 선택 (" + shortcuts[.pen].label + ")" + moveHint
+        line.toolTip = "직선 선택 (" + shortcuts[.line].label + ") · ⌥를 누른 채 드래그하면 화살표" + moveHint
+        rectangle.toolTip = "사각형 선택 (" + shortcuts[.rectangle].label + ")" + moveHint
+        text.toolTip = "텍스트 선택 (" + shortcuts[.text].label + ") · 클릭하여 입력" + moveHint
         laser.toolTip = "레이저 선택 (" + shortcuts[.laser].label + ") · 누른 채 드래그하면 꼬리 표시"
         capture.toolTip = "필기를 포함한 PNG 저장 (" + shortcuts[.capture].label + ")"
         undo.toolTip = "실행 취소 (" + shortcuts[.undo].label + ")"

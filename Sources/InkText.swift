@@ -59,16 +59,16 @@ struct InkText: InkMark {
         self.content = content
     }
 
-    func restyled(_ style: Style, within canvas: CGRect) -> InkText? {
-        let frame = CGRect(x: bounds.minX, y: bounds.minY,
+    func restyled(_ style: Style, at origin: CGPoint, within canvas: CGRect) -> InkText? {
+        let frame = CGRect(x: origin.x, y: origin.y,
                            width: textFrame.width + 2 * Self.padding.width, height: bounds.height)
         return InkText(text: content.string, style: style, frame: frame, canvasBounds: canvas)?
-            .moved(dx: 0, dy: 0, within: canvas)
+            .fitted(within: canvas)
     }
 
-    func moved(dx: CGFloat, dy: CGFloat, within canvas: CGRect) -> InkText {
-        let x = min(max(canvas.minX, bounds.minX + dx), canvas.maxX - bounds.width)
-        let y = min(max(canvas.minY, bounds.minY + dy), canvas.maxY - bounds.height)
+    private func fitted(within canvas: CGRect) -> InkText {
+        let x = min(max(canvas.minX, bounds.minX), canvas.maxX - bounds.width)
+        let y = min(max(canvas.minY, bounds.minY), canvas.maxY - bounds.height)
         var moved = self
         moved.bounds.origin = CGPoint(x: x, y: y)
         moved.textFrame = textFrame.offsetBy(dx: x - bounds.minX, dy: y - bounds.minY)
