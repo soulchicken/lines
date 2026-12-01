@@ -132,9 +132,12 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     var drawingCursor: NSCursor {
         switch tool {
+        case .pen: return InkToolCursor.pen
+        case .line: return InkToolCursor.line
+        case .rectangle: return InkToolCursor.rectangle
+        case .eraser: return InkToolCursor.eraser
         case .laser: return laser.pointerCursor
         case .text: return .iBeam
-        default: return .crosshair
         }
     }
 

@@ -9,6 +9,7 @@ struct MarkDragTests {
         _ = NSApplication.shared
         let canvas = InkCanvas(palette: PenPalette())
         canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 280)
+        checkToolCursors(on: canvas)
         canvas.selectTool(.text)
         let text = CGPoint(x: 22, y: 172)
         let movedText = CGPoint(x: 170, y: 198)
@@ -31,7 +32,7 @@ struct MarkDragTests {
 
         canvas.selectTool(.rectangle)
         stroke(on: canvas, from: CGPoint(x: 210, y: 30), to: CGPoint(x: 270, y: 100))
-        precondition(canvas.canvasCursor(at: CGPoint(x: 240, y: 65), modifiers: .command) === NSCursor.crosshair)
+        precondition(canvas.canvasCursor(at: CGPoint(x: 240, y: 65), modifiers: .command) === canvas.drawingCursor)
         try checkMove(on: canvas, from: CGPoint(x: 210, y: 65), to: CGPoint(x: 300, y: 155))
 
         canvas.selectTool(.pen)
@@ -50,6 +51,25 @@ struct MarkDragTests {
         canvas.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 120, y: 255)))
         canvas.selectTool(.line)
         try checkMove(on: canvas, from: CGPoint(x: 80, y: 255), to: CGPoint(x: 215, y: 220))
+    }
+
+    @MainActor private static func checkToolCursors(on canvas: InkCanvas) {
+        let arrow = NSCursor.arrow
+        guard arrow.image.size != .zero else { return }
+        let point = CGPoint(x: 50, y: 50)
+        var cursorImages: Set<Data> = []
+        for tool in [InkCanvas.Tool.pen, .line, .rectangle, .eraser] {
+            canvas.selectTool(tool)
+            let cursor = canvas.drawingCursor
+            precondition(canvas.canvasCursor(at: point, modifiers: []) === cursor)
+            precondition(cursor.hotSpot == arrow.hotSpot, "Keep the system arrow's click location.")
+            let data = cursor.image.tiffRepresentation!
+            precondition(cursorImages.insert(data).inserted, "Each tool needs a distinct cursor image.")
+            let bitmap = NSBitmapImageRep(data: data)!
+            let x = Int(cursor.hotSpot.x * CGFloat(bitmap.pixelsWide) / cursor.image.size.width)
+            let y = Int(cursor.hotSpot.y * CGFloat(bitmap.pixelsHigh) / cursor.image.size.height)
+            precondition(bitmap.colorAt(x: x, y: y)!.alphaComponent > 0.9, "The cursor must mark its hotspot.")
+        }
     }
 
     @MainActor private static func checkMove(on canvas: InkCanvas, from start: CGPoint, to end: CGPoint) throws {
