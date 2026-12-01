@@ -13,12 +13,12 @@ private final class LiveInkView: NSView {
 
 final class InkCanvas: NSView, NSTextViewDelegate {
     enum Tool {
-        case pen, line, rectangle, text, laser
+        case pen, line, rectangle, text, laser, eraser
     }
 
     private enum Edit {
         case addMark
-        case clear([Mark])
+        case removeMarks([Mark])
         case replaceMark(index: Int, previous: Mark)
         case restyleStroke(InkStroke, previous: InkStroke.Style)
     }
@@ -50,6 +50,11 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         let start: CGPoint
     }
 
+    private struct EraserDrag {
+        var lastPoint: CGPoint
+        var originalMarks: [Mark]?
+    }
+
     private let palette: PenPalette
     private var marks: [Mark] = []
     private var history: [Edit] = []
@@ -57,6 +62,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     private let laser = LaserPointerView()
     private var textDraft: (scroll: NSScrollView, editor: NSTextView, style: InkText.Style)?
     private var markDrag: MarkDrag?
+    private var eraserDrag: EraserDrag?
     var textEditor: NSTextView? { textDraft?.editor }
     private(set) var tool: Tool = .pen
     var isLaserActive: Bool { tool == .laser }
@@ -114,6 +120,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         commitText()
         finishMarkDrag()
         finishLiveInk()
+        finishErasing()
     }
 
     func clearLaserTrail() { laser.clear() }
@@ -143,7 +150,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         if let draft = textDraft {
             return draft.scroll.frame.contains(point) ? nil : .iBeam
         }
-        if live.stroke == nil, modifiers.contains(.command), markIndex(at: point) != nil { return .openHand }
+        if tool != .eraser, live.stroke == nil, modifiers.contains(.command), markIndex(at: point) != nil { return .openHand }
         return drawingCursor
     }
 
@@ -206,6 +213,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        finishErasing()
         let menu = annotationMenu(at: convert(event.locationInWindow, from: nil))
         guard isLaserActive else { return menu }
         let laserMenu = menu ?? NSMenu()
@@ -234,7 +242,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
                 self?.storeTextStyle(style)
             }
         }
-        if tool == .laser { return nil }
+        if tool == .laser || tool == .eraser { return nil }
         let shape = strokeShape(for: tool)
         let key = strokePreferencePrefix(for: shape)
         return InkStyleMenu.stroke(defaultStrokeStyle(for: shape), shape: shape) { [weak self] style in
@@ -245,7 +253,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
     }
 
-    private func toolColorMenu(for tool: Tool) -> NSMenu {
+    private func toolColorMenu(for tool: Tool) -> NSMenu? {
         switch tool {
         case .pen, .line, .rectangle:
             let shape = strokeShape(for: tool)
@@ -279,6 +287,8 @@ final class InkCanvas: NSView, NSTextViewDelegate {
                 self.laser.color = color
                 self.refreshToolbarColor()
             }
+        case .eraser:
+            return nil
         }
     }
 
@@ -345,6 +355,12 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             laser.press(at: point)
             return
         }
+        if tool == .eraser {
+            finishErasing()
+            eraserDrag = EraserDrag(lastPoint: point)
+            erase(to: point)
+            return
+        }
         finishMarkDrag()
         if textDraft != nil {
             commitText()
@@ -372,6 +388,10 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         let point = convert(event.locationInWindow, from: nil)
         if isLaserActive {
             laser.drag(to: point)
+            return
+        }
+        if tool == .eraser {
+            erase(to: point)
             return
         }
         if let drag = markDrag {
@@ -406,6 +426,35 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         mouseDragged(with: event)
         finishMarkDrag()
         finishLiveInk()
+        finishErasing()
+    }
+
+    private func erase(to point: CGPoint) {
+        guard var drag = eraserDrag else { return }
+        let start = drag.lastPoint
+        drag.lastPoint = point
+        let dx = point.x - start.x
+        let dy = point.y - start.y
+        // Mouse events can skip over narrow marks. Check the path between samples.
+        let steps = max(1, Int(ceil(hypot(dx, dy) / 2)))
+        let sweptBounds = CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
+                                 width: abs(dx), height: abs(dy)).insetBy(dx: -4, dy: -4)
+        for index in marks.indices.reversed() {
+            let mark = marks[index]
+            guard mark.bounds.intersects(sweptBounds), (0...steps).contains(where: { step in
+                let fraction = CGFloat(step) / CGFloat(steps)
+                return mark.contains(CGPoint(x: start.x + fraction * dx, y: start.y + fraction * dy))
+            }) else { continue }
+            if drag.originalMarks == nil { drag.originalMarks = marks }
+            marks.remove(at: index)
+            setNeedsDisplay(mark.bounds)
+        }
+        eraserDrag = drag
+    }
+
+    func finishErasing() {
+        if let original = eraserDrag?.originalMarks { history.append(.removeMarks(original)) }
+        eraserDrag = nil
     }
 
     private func finishMarkDrag() {
@@ -497,6 +546,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     func undoLastEdit() {
         if textDraft != nil { cancelText(); return }
+        finishErasing()
         finishMarkDrag()
         if let shape = live.stroke, shape.shape != .freehand {
             discardLiveInk()
@@ -506,7 +556,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         discardLiveInk()
         switch edit {
         case .addMark: marks.removeLast()
-        case .clear(let previous): marks = previous
+        case .removeMarks(let previous): marks = previous
         case .replaceMark(let index, let previous): marks[index] = previous
         case .restyleStroke(let stroke, let previous): stroke.style = previous
         }
@@ -516,10 +566,11 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     func clear() {
         cancelText()
+        finishErasing()
         finishMarkDrag()
         discardLiveInk()
         guard !marks.isEmpty else { return }
-        history.append(.clear(marks))
+        history.append(.removeMarks(marks))
         marks.removeAll()
         needsDisplay = true
         updateCanvasCursor()
@@ -631,6 +682,7 @@ final class InkPanel: NSPanel {
 
     override func resignKey() {
         canvas.clearLaserTrail()
+        canvas.finishErasing()
         if let previousCoalescing {
             NSEvent.isMouseCoalescingEnabled = previousCoalescing
             self.previousCoalescing = nil
@@ -648,6 +700,7 @@ final class InkPanel: NSPanel {
         case .rectangle: canvas.selectTool(.rectangle)
         case .text: canvas.selectTool(.text)
         case .laser: canvas.selectTool(.laser)
+        case .eraser: canvas.selectTool(.eraser)
         case .undo: canvas.undoLastEdit()
         case .clear: canvas.clear()
         case .red: palette.select(.red)

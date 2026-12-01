@@ -4,6 +4,7 @@ final class InkToolbar: NSStackView {
     private let pen = NSButton()
     private let line = NSButton()
     private let laser = NSButton()
+    private let eraser = NSButton()
     private let rectangle = NSButton()
     private let text = NSButton()
     private let color = NSButton()
@@ -38,6 +39,7 @@ final class InkToolbar: NSStackView {
         add(text, "텍스트", "textformat", #selector(chooseText))
         add(rectangle, "사각형", "rectangle", #selector(chooseRectangle))
         add(laser, "레이저", "scope", #selector(chooseLaser))
+        add(eraser, "지우개", "eraser", #selector(chooseEraser))
         let divider = NSBox()
         divider.boxType = .separator
         addArrangedSubview(divider)
@@ -46,7 +48,7 @@ final class InkToolbar: NSStackView {
         add(capture, "캡처", "camera", #selector(takeCapture))
         add(undo, "취소", "arrow.uturn.backward", #selector(undoEdit))
         add(finish, "종료", "xmark", #selector(finishInk))
-        for button in [pen, line, rectangle, text, laser] {
+        for button in [pen, line, rectangle, text, laser, eraser] {
             button.setButtonType(.toggle)
             button.wantsLayer = true
             button.layer?.cornerRadius = 8
@@ -72,17 +74,20 @@ final class InkToolbar: NSStackView {
 
     func refresh(tool: InkCanvas.Tool, shortcuts: Shortcuts) {
         selectedTool = tool
-        for (button, mode) in [(pen, InkCanvas.Tool.pen), (line, .line), (rectangle, .rectangle), (text, .text), (laser, .laser)] {
+        for (button, mode) in [(pen, InkCanvas.Tool.pen), (line, .line), (rectangle, .rectangle),
+                               (text, .text), (laser, .laser), (eraser, .eraser)] {
             button.state = tool == mode ? .on : .off
             button.layer?.backgroundColor = tool == mode
                 ? NSColor.white.withAlphaComponent(0.16).cgColor : nil
         }
+        color.isEnabled = tool != .eraser
         let moveHint = " · ⌘를 누른 채 기존 필기를 드래그해 이동"
         pen.toolTip = "펜 선택 (" + shortcuts[.pen].label + ")" + moveHint
         line.toolTip = "직선 선택 (" + shortcuts[.line].label + ") · ⌥를 누른 채 드래그하면 화살표" + moveHint
         rectangle.toolTip = "사각형 선택 (" + shortcuts[.rectangle].label + ")" + moveHint
         text.toolTip = "텍스트 선택 (" + shortcuts[.text].label + ") · 클릭하여 입력" + moveHint
         laser.toolTip = "레이저 선택 (" + shortcuts[.laser].label + ") · 누른 채 드래그하면 꼬리 표시"
+        eraser.toolTip = "지우개 선택 (" + shortcuts[.eraser].label + ") · 클릭하거나 드래그해 닿은 필기 지우기"
         capture.toolTip = "필기를 포함한 PNG 저장 (" + shortcuts[.capture].label + ")"
         undo.toolTip = "실행 취소 (" + shortcuts[.undo].label + ")"
         finish.toolTip = "필기 마치기 (" + shortcuts[.finish].label + ")"
@@ -114,6 +119,7 @@ final class InkToolbar: NSStackView {
     @objc private func chooseRectangle() { choose(.rectangle, button: rectangle) }
     @objc private func chooseText() { choose(.text, button: text) }
     @objc private func chooseLaser() { choose(.laser, button: laser) }
+    @objc private func chooseEraser() { choose(.eraser, button: eraser) }
     @objc private func takeCapture() { onAction?(.capture) }
     @objc private func undoEdit() { onAction?(.undo) }
     @objc private func finishInk() { onAction?(.finish) }

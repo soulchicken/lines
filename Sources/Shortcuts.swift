@@ -2,9 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 
 enum ShortcutAction: String, CaseIterable {
-    case toggle, pen, line, text, rectangle, laser, undo, clear, finish, capture, red, blue, green, yellow
+    case toggle, pen, line, text, rectangle, laser, eraser, undo, clear, finish, capture, red, blue, green, yellow
 
-    static let toolSelections: [Self] = [.pen, .line, .text, .rectangle, .laser]
+    static let toolSelections: [Self] = [.pen, .line, .text, .rectangle, .laser, .eraser]
 
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum ShortcutAction: String, CaseIterable {
         case .text: return "텍스트 선택"
         case .rectangle: return "사각형 선택"
         case .laser: return "레이저 선택"
+        case .eraser: return "지우개 선택"
         case .undo: return "실행 취소"
         case .clear: return "전체 지우기"
         case .finish: return "필기 마치기"
@@ -33,6 +34,7 @@ enum ShortcutAction: String, CaseIterable {
         case .text: return KeyBinding(kVK_ANSI_E, "E")
         case .rectangle: return KeyBinding(kVK_ANSI_R, "R")
         case .laser: return KeyBinding(kVK_ANSI_A, "A")
+        case .eraser: return KeyBinding(kVK_ANSI_S, "S")
         case .undo: return KeyBinding(kVK_ANSI_Z, "Z", cmdKey)
         case .clear: return KeyBinding(kVK_Delete, "Delete")
         case .finish: return KeyBinding(kVK_Escape, "Esc")

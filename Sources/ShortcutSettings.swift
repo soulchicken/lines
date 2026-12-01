@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 final class ShortcutSettings: NSObject, NSWindowDelegate {
-    let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 670),
+    let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 696),
                          styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
     private let message = NSTextField(wrappingLabelWithString: "")
     private let permissionHint = NSTextField(labelWithString: "")
