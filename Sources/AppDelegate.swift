@@ -4,6 +4,7 @@ import ScreenCaptureKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isCapturing = false
+    private var restartAfterPermissionGrant = false
     private let laserItem = NSMenuItem()
     private let captureItem = NSMenuItem()
     private let toggleItem = NSMenuItem()
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
         updateStatus()
+        if CommandLine.arguments.contains("--show-settings") { openSettings() }
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -120,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.apply(Shortcuts(loadSaved: false), retryGlobal: true)
             }
             controller.onClose = { [weak self] in self?.showInkPanel() }
+            controller.onPermissionGranted = { [weak self] in self?.permissionWasGranted() }
             settings = controller
         }
         panel?.orderOut(nil)
@@ -193,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer {
                 isCapturing = false
                 if resumeInk { showInkPanel() }
+                restartIfReady()
             }
             do {
                 let ink = try panel?.canvas.snapshotInk(scale: screen.backingScaleFactor)
@@ -255,6 +259,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         appBeforeFinishConfirmation = nil
         updateStatus()
+        restartIfReady()
+    }
+
+    private func permissionWasGranted() {
+        restartAfterPermissionGrant = true
+        if panel != nil {
+            settings?.showPermissionHint("권한을 받았어요. 필기를 마치면 Lines를 다시 열어요.")
+        }
+        restartIfReady()
+    }
+
+    private func restartIfReady() {
+        guard restartAfterPermissionGrant, panel == nil, !isCapturing else { return }
+        restartAfterPermissionGrant = false
+        let restart = Process()
+        restart.executableURL = URL(fileURLWithPath: "/bin/sh")
+        restart.arguments = ["-c", """
+            while kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done
+            exec /usr/bin/open "$2" --args --show-settings
+            """, "lines-restart", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        do {
+            try restart.run()
+            NSApp.terminate(nil)
+        } catch {
+            settings?.showPermissionHint("자동으로 다시 열 수 없어요. Lines를 다시 열어 주세요.")
+        }
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {

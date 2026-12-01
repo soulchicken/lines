@@ -537,6 +537,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 }
 
 final class InkPanel: NSPanel {
+    private static var requestedScrollAccess = false
     let canvas: InkCanvas
     private let palette: PenPalette
     var onCapture: (() -> Void)?
@@ -590,6 +591,29 @@ final class InkPanel: NSPanel {
         default:
             break
         }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard attachedSheet == nil, let scroll = event.cgEvent?.copy(), scroll.type == .scrollWheel else { return }
+        let point = convertPoint(toScreen: event.locationInWindow)
+        let target = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: windowNumber)
+        guard let windowID = CGWindowID(exactly: target), windowID != kCGNullWindowID,
+              let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]],
+              let pid = windows.first?[kCGWindowOwnerPID as String] as? pid_t,
+              pid != ProcessInfo.processInfo.processIdentifier else { return }
+
+        guard CGPreflightPostEventAccess() else {
+            if !Self.requestedScrollAccess, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
+                Self.requestedScrollAccess = true
+                _ = CGRequestPostEventAccess()
+            }
+            return
+        }
+
+        // Keep the wheel or trackpad data and replace the event's original window target.
+        scroll.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowID))
+        scroll.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowID))
+        scroll.postToPid(pid)
     }
 
     override func resignKey() {
