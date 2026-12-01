@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let inSettings = window === settings?.window
         if inSettings, settings?.handle(event) == true { return true }
-        guard inSettings || (window === panel && panel?.isVisible == true),
+        guard inSettings || (window === panel && panel?.isPaused == false && panel?.isVisible == true),
               let key = KeyBinding(event: event) else { return false }
         if let canvas = panel?.canvas, let editor = canvas.textEditor, window.firstResponder === editor {
             // Leave typing, text editing and input method composition to AppKit.
@@ -158,26 +158,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func toggleInk() {
         guard !isCapturing, panel?.attachedSheet == nil else { return }
         settings?.window.orderOut(nil)
-        if panel != nil {
-            finishInk()
-            return
+        if let panel {
+            panel.isPaused.toggle()
+            if panel.isPaused { panel.orderOut(nil) }
+        } else {
+            let pointer = NSEvent.mouseLocation
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main
+            else { return }
+            let overlay = InkPanel(on: screen, palette: palette)
+            overlay.onFinish = { [weak self] in self?.finishInk() }
+            overlay.onCapture = { [weak self] in self?.captureScreen() }
+            overlay.canvas.onToolChange = { [weak self] in self?.updateStatus() }
+            panel = overlay
         }
-        let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main
-        else { return }
-        let overlay = InkPanel(on: screen, palette: palette)
-        overlay.onFinish = { [weak self] in self?.finishInk() }
-        overlay.onCapture = { [weak self] in self?.captureScreen() }
-        overlay.canvas.onToolChange = { [weak self] in self?.updateStatus() }
-        panel = overlay
         updateStatus()
         showInkPanel()
     }
 
     @objc private func toggleLaser() {
         guard !isCapturing, panel?.attachedSheet == nil else { return }
-        if panel == nil { toggleInk() }
-        if panel?.isVisible == false {
+        if panel == nil || panel?.isPaused == true {
+            toggleInk()
+        } else if panel?.isVisible == false {
             settings?.window.orderOut(nil)
             showInkPanel()
         }
@@ -191,16 +193,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         isCapturing = true
         panel?.canvas.commitText()
-        let resumeInk = panel?.isVisible == true
+        let restorePanel = panel?.isVisible == true
         Task { @MainActor in
             defer {
                 isCapturing = false
-                if resumeInk { showInkPanel() }
+                if restorePanel { showInkPanel() }
                 restartIfReady()
             }
             do {
                 let ink = try panel?.canvas.snapshotInk(scale: screen.backingScaleFactor)
-                if resumeInk { panel?.orderOut(nil) }
+                if restorePanel { panel?.orderOut(nil) }
                 let image = try await ScreenCapture.image(displayID: display.uint32Value, ink: ink)
                 if let url = ScreenCapture.chooseDestination() {
                     try await Task.detached { try ScreenCapture.writePNG(image, to: url) }.value
@@ -231,6 +233,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showInkPanel() {
         guard let panel else { return }
+        if panel.isPaused {
+            panel.orderFrontRegardless()
+            return
+        }
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(panel.canvas)
     }
@@ -294,8 +300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatus() {
-        let active = panel != nil
-        let label = active ? "필기 마치기" : "필기 시작"
+        let active = panel?.isPaused == false
+        let label = active ? "필기 일시 정지" : (panel == nil ? "필기 시작" : "필기 계속")
         toggleItem.title = hotKey == nil ? label : label + "    " + shortcuts[.toggle].label
         warningItem.isHidden = hotKey != nil
         let isLaserActive = panel?.canvas.isLaserActive == true

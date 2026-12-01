@@ -8,7 +8,7 @@ enum ShortcutAction: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .toggle: return "필기 시작 / 마치기"
+        case .toggle: return "필기 시작 / 일시 정지 / 계속"
         case .pen: return "펜 선택"
         case .line: return "직선 선택"
         case .text: return "텍스트 선택"

@@ -101,15 +101,19 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     func selectTool(_ tool: Tool) {
         guard self.tool != tool else { return }
-        commitText()
-        finishMarkDrag()
-        finishLiveInk()
+        finishCurrentEdit()
         self.tool = tool
         laser.clear()
         laser.isHidden = !isLaserActive
         window?.invalidateCursorRects(for: self)
         updateCanvasCursor()
         onToolChange?()
+    }
+
+    func finishCurrentEdit() {
+        commitText()
+        finishMarkDrag()
+        finishLiveInk()
     }
 
     func clearLaserTrail() { laser.clear() }
@@ -523,7 +527,8 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         // A fully transparent area of a macOS window can pass clicks through.
-        NSColor.black.withAlphaComponent(0.01).setFill()
+        let background = window?.ignoresMouseEvents == true ? NSColor.clear : NSColor.black.withAlphaComponent(0.01)
+        background.setFill()
         dirtyRect.fill(using: .copy)
         if let context = NSGraphicsContext.current?.cgContext {
             context.saveGState()
@@ -542,7 +547,15 @@ final class InkPanel: NSPanel {
     private let palette: PenPalette
     var onCapture: (() -> Void)?
     var onFinish: (() -> Void)?
-    override var canBecomeKey: Bool { true }
+    var isPaused = false {
+        didSet {
+            if isPaused { canvas.finishCurrentEdit() }
+            ignoresMouseEvents = isPaused
+            canvas.toolbar.isHidden = isPaused
+            canvas.needsDisplay = true
+        }
+    }
+    override var canBecomeKey: Bool { !isPaused }
     override var canBecomeMain: Bool { false }
 
     init(on screen: NSScreen, palette: PenPalette) {
@@ -627,7 +640,8 @@ final class InkPanel: NSPanel {
 
     func perform(_ action: ShortcutAction) {
         switch action {
-        case .toggle, .finish: onFinish?()
+        case .toggle: break
+        case .finish: onFinish?()
         case .capture: onCapture?()
         case .pen: canvas.selectTool(.pen)
         case .line: canvas.selectTool(.line)
