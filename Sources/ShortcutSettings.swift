@@ -159,7 +159,7 @@ final class ShortcutSettings: NSObject, NSWindowDelegate {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.permissionProbe = nil
-                guard exited, (0...3).contains(status) else {
+                guard exited, status == 0 || status == AppPermission.captureGrantedStatus else {
                     self.stopWatchingPermissions()
                     self.showPermissionHint("권한 상태를 확인할 수 없어요. Lines를 다시 열어 주세요.")
                     return
