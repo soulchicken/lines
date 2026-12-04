@@ -4,15 +4,15 @@ Lines는 강의 자료 위에 잠깐 필기한 뒤 발표로 돌아가는 macOS 
 
 ## 작업 브랜치와 PR
 
-1. 작업을 시작하기 전에 최신 `origin/main`에서 브랜치를 만든다. 기능은 `feature/add-ink-tool`, 버그 수정은 `fix/laser-trail`, 문서 변경은 `docs/update-release-guide`처럼 작업 성격과 내용을 이름에 담는다.
-2. 작업 브랜치에서 변경과 검증을 마친 뒤 `main`을 대상으로 PR을 연다. PR 본문에는 변경 내용과 확인한 동작을 적는다.
-3. 검토를 마친 PR을 병합해 `main`에 반영한다. 릴리스 태그는 버전 변경 PR이 병합된 커밋에 붙인다.
+- `main`은 배포 기준 브랜치이고, `develop`은 다음 릴리스에 들어갈 변경을 통합하는 브랜치다.
+- `feature/add-ink-tool`, `fix/laser-trail`, `docs/update-release-guide` 같은 작업 브랜치는 최신 `origin/develop`에서 만든다. 검증 후 `develop`을 대상으로 PR을 열고, 본문에 변경 내용과 확인한 동작을 적는다.
+- 릴리스할 때는 최신 `origin/develop`에서 `release/vX.Y.Z`를 만들어 버전을 올린다. 검증한 릴리스 PR은 `main`에 병합 커밋 방식으로 반영한다. 앱 버전과 같은 태그를 그 병합 커밋에 붙이고, `main`을 `develop`으로 다시 병합해 버전 변경을 반영한다.
 
 ## 커밋 메시지
 
 Conventional Commits 형식을 사용한다. `feat`, `fix`, `docs`처럼 변경에 맞는 유형 뒤에 콜론과 공백을 쓰고, 제목과 필요한 본문은 한국어로 작성한다. 예시 제목은 `fix: 텍스트 상자 배경을 투명하게 변경`이다.
 
-릴리스 노트 자동화는 `main`에 반영된 `feat`와 `fix` 커밋 제목을 사용한다. 스쿼시 병합 시 최종 커밋 제목에도 같은 형식을 적용한다.
+릴리스 노트 자동화는 `main`에 반영된 `feat`와 `fix` 커밋 제목을 사용한다. 작업 PR을 `develop`에 스쿼시 병합할 때는 최종 커밋 제목에 같은 형식을 적용한다. 릴리스 PR은 병합 커밋을 생성해 이 제목들을 이력에 남긴다.
 
 ## 빌드와 실행
 
