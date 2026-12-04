@@ -8,7 +8,9 @@ macOS 메뉴 막대에서 실행하는 강의용 화면 필기 앱입니다. 슬
 
 ## 다른 Mac에서 실행하기
 
-macOS 14 Sonoma 이상이 필요합니다. 사용할 Mac에서 소스를 빌드하면 해당 Mac용 `Lines.app`이 만들어집니다.
+macOS 14 Sonoma 이상이 필요합니다. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 Apple Silicon과 Intel을 모두 지원하는 ZIP 또는 DMG를 받으세요. ZIP은 압축을 풀고, DMG는 열어서 `Lines.app`을 **응용 프로그램**으로 드래그하세요.
+
+### 소스에서 빌드하기
 
 1. **개발 도구 설치.** 터미널에서 다음 명령을 실행하고 설치 창의 안내를 따르세요. Xcode 또는 Command Line Tools가 이미 설치되어 있다면 다음 단계로 넘어가세요. 빌드에는 macOS 14 이상의 SDK가 필요합니다.
 
@@ -73,21 +75,29 @@ git pull --ff-only
 make run
 ```
 
-ZIP으로 받았다면 새 ZIP을 풀고 그 폴더에서 `make run`을 실행하세요. 응용 프로그램 폴더에 복사해 쓰는 경우 새로 빌드한 앱으로 교체하세요.
+릴리스 ZIP이나 DMG로 설치했다면 새 버전의 `Lines.app`으로 교체하세요. 소스 ZIP으로 받았다면 새 소스를 풀고 그 폴더에서 `make run`을 실행하세요.
 
 ## 브랜치와 PR
+
+브랜치 이름에는 작업 유형과 내용을 함께 적습니다.
+
+| 작업 | 브랜치 이름 예시 |
+| --- | --- |
+| 기능 추가 | `feature/add-ink-tool` |
+| 버그 수정 | `fix/laser-trail` |
+| 문서 변경 | `docs/update-release-guide` |
 
 1. 작업을 시작하기 전에 최신 `origin/main`에서 작업 브랜치를 만듭니다.
 
    ```sh
    git fetch origin
-   git switch -c codex/add-ink-tool --no-track origin/main
+   git switch -c feature/add-ink-tool --no-track origin/main
    ```
 
 2. 작업 브랜치에서 변경하고 검증한 뒤, 커밋을 푸시해 `main`을 대상으로 PR을 엽니다. PR 본문에는 변경 내용과 검증 결과를 적습니다. 커밋 제목은 [저장소 작업 지침](AGENTS.md#커밋-메시지)을 따릅니다.
 
    ```sh
-   git push -u origin codex/add-ink-tool
+   git push -u origin feature/add-ink-tool
    ```
 
 3. 검토가 끝나면 PR을 병합해 `main`에 반영합니다. 기능 추가나 버그 수정 PR을 스쿼시 병합할 때는 최종 커밋 제목에 각각 `feat`나 `fix`를 붙입니다. 이 제목이 릴리스 노트에 들어갑니다.
@@ -95,13 +105,13 @@ ZIP으로 받았다면 새 ZIP을 풀고 그 폴더에서 `make run`을 실행�
 ## 릴리스하기
 
 1. 작업 브랜치에서 `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
-2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 버전 변경 PR을 `main`에 병합합니다. 병합된 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.1.0` 예시입니다.
+2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 버전 변경 PR을 `main`에 병합합니다. 병합된 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.2.0` 예시입니다.
 
    ```sh
    git switch main
    git pull --ff-only
-   git tag -a v0.1.0 -m "Lines 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "Lines 0.2.0"
+   git push origin v0.2.0
    ```
 
-3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 생성된 초안을 열고 릴리스 노트를 검토한 뒤 게시합니다. 첫 초안에는 `0.1.0` 소개가 들어가고, 이후 초안에는 직전 태그 이후의 `feat`와 `fix` 커밋 제목이 들어갑니다.
+3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
