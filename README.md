@@ -74,3 +74,34 @@ make run
 ```
 
 ZIP으로 받았다면 새 ZIP을 풀고 그 폴더에서 `make run`을 실행하세요. 응용 프로그램 폴더에 복사해 쓰는 경우 새로 빌드한 앱으로 교체하세요.
+
+## 브랜치와 PR
+
+1. 작업을 시작하기 전에 최신 `origin/main`에서 작업 브랜치를 만듭니다.
+
+   ```sh
+   git fetch origin
+   git switch -c codex/add-ink-tool --no-track origin/main
+   ```
+
+2. 작업 브랜치에서 변경하고 검증한 뒤, 커밋을 푸시해 `main`을 대상으로 PR을 엽니다. PR 본문에는 변경 내용과 검증 결과를 적습니다. 커밋 제목은 [저장소 작업 지침](AGENTS.md#커밋-메시지)을 따릅니다.
+
+   ```sh
+   git push -u origin codex/add-ink-tool
+   ```
+
+3. 검토가 끝나면 PR을 병합해 `main`에 반영합니다. 기능 추가나 버그 수정 PR을 스쿼시 병합할 때는 최종 커밋 제목에 각각 `feat`나 `fix`를 붙입니다. 이 제목이 릴리스 노트에 들어갑니다.
+
+## 릴리스하기
+
+1. 작업 브랜치에서 `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
+2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 버전 변경 PR을 `main`에 병합합니다. 병합된 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.1.0` 예시입니다.
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   git tag -a v0.1.0 -m "Lines 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 생성된 초안을 열고 릴리스 노트를 검토한 뒤 게시합니다. 첫 초안에는 `0.1.0` 소개가 들어가고, 이후 초안에는 직전 태그 이후의 `feat`와 `fix` 커밋 제목이 들어갑니다.
