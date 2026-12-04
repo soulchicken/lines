@@ -1,0 +1,69 @@
+name: 릴리스 초안
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 릴리스 노트 작성
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version=$(python3 -c 'import plistlib; print(plistlib.loads(open("Info.plist", "rb").read())["CFBundleShortVersionString"])')
+          tag_pattern='^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'
+          if [[ ! $tag =~ $tag_pattern || $tag != "v$version" ]]; then
+            printf '태그 %s가 앱 버전 %s와 일치하는 vX.Y.Z 형식이어야 합니다.\n' "$tag" "$version" >&2
+            exit 1
+          fi
+
+          notes="$RUNNER_TEMP/lines-release-notes.md"
+          if [[ $tag == v0.1.0 ]]; then
+            cp .github/release-notes/v0.1.0.md "$notes"
+            exit 0
+          fi
+
+          previous_tag=$(git tag --merged HEAD^ --sort=-version:refname | awk -v pattern="$tag_pattern" '
+            !found && $0 ~ pattern { print; found = 1 }
+          ')
+          if [[ -z $previous_tag ]]; then
+            printf '이전 릴리스 태그를 찾을 수 없습니다.\n' >&2
+            exit 1
+          fi
+
+          git log --no-merges --reverse --format=%s "refs/tags/$previous_tag..HEAD" | awk '
+            match($0, /^feat(\([^)]*\))?!?: /) { features = features "- " substr($0, RLENGTH + 1) "\n" }
+            match($0, /^fix(\([^)]*\))?!?: /) { fixes = fixes "- " substr($0, RLENGTH + 1) "\n" }
+            END {
+              if (features != "") printf "## 새 기능\n\n%s\n", features
+              if (fixes != "") printf "## 수정 사항\n\n%s\n", fixes
+            }
+          ' > "$notes"
+          printf '[전체 변경 내역](%s/%s/compare/%s...%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous_tag" "$tag" >> "$notes"
+
+      - name: GitHub 릴리스 초안 생성
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+            --title "Lines ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/lines-release-notes.md"
