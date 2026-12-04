@@ -79,33 +79,34 @@ make run
 
 ## 브랜치와 PR
 
-브랜치 이름에는 작업 유형과 내용을 함께 적습니다.
+`main`은 배포 기준 브랜치입니다. `develop`에는 다음 릴리스에 들어갈 변경을 모읍니다.
 
-| 작업 | 브랜치 이름 예시 |
-| --- | --- |
-| 기능 추가 | `feature/add-ink-tool` |
-| 버그 수정 | `fix/laser-trail` |
-| 문서 변경 | `docs/update-release-guide` |
+| 작업 | 브랜치 이름 예시 | 시작점 | PR 대상 |
+| --- | --- | --- | --- |
+| 기능 추가 | `feature/add-ink-tool` | `develop` | `develop` |
+| 버그 수정 | `fix/laser-trail` | `develop` | `develop` |
+| 문서 변경 | `docs/update-release-guide` | `develop` | `develop` |
+| 릴리스 준비 | `release/v0.2.0` | `develop` | `main` |
 
-1. 작업을 시작하기 전에 최신 `origin/main`에서 작업 브랜치를 만듭니다.
+1. 작업을 시작하기 전에 최신 `origin/develop`에서 작업 브랜치를 만듭니다.
 
    ```sh
    git fetch origin
-   git switch -c feature/add-ink-tool --no-track origin/main
+   git switch -c feature/add-ink-tool --no-track origin/develop
    ```
 
-2. 작업 브랜치에서 변경하고 검증한 뒤, 커밋을 푸시해 `main`을 대상으로 PR을 엽니다. PR 본문에는 변경 내용과 검증 결과를 적습니다. 커밋 제목은 [저장소 작업 지침](AGENTS.md#커밋-메시지)을 따릅니다.
+2. 작업 브랜치에서 변경하고 검증한 뒤, 커밋을 푸시해 `develop`을 대상으로 PR을 엽니다. PR 본문에는 변경 내용과 검증 결과를 적습니다. 커밋 제목은 [저장소 작업 지침](AGENTS.md#커밋-메시지)을 따릅니다.
 
    ```sh
    git push -u origin feature/add-ink-tool
    ```
 
-3. 검토가 끝나면 PR을 병합해 `main`에 반영합니다. 기능 추가나 버그 수정 PR을 스쿼시 병합할 때는 최종 커밋 제목에 각각 `feat`나 `fix`를 붙입니다. 이 제목이 릴리스 노트에 들어갑니다.
+3. 검토가 끝나면 PR을 병합해 `develop`에 반영합니다. 기능 추가나 버그 수정 PR을 스쿼시 병합할 때는 최종 커밋 제목에 각각 `feat`나 `fix`를 붙입니다. 이 제목이 릴리스 노트에 들어갑니다.
 
 ## 릴리스하기
 
-1. 작업 브랜치에서 `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
-2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 버전 변경 PR을 `main`에 병합합니다. 병합된 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.2.0` 예시입니다.
+1. 최신 `origin/develop`에서 `release/v0.2.0`처럼 릴리스 브랜치를 만듭니다. `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
+2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 `main`을 대상으로 PR을 엽니다. 기능·수정 커밋을 릴리스 노트에 남길 수 있도록 병합 커밋 방식으로 병합합니다. `main`에서 그 병합 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.2.0` 예시입니다.
 
    ```sh
    git switch main
@@ -115,3 +116,4 @@ make run
    ```
 
 3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
+4. `main`을 소스, `develop`을 대상으로 PR을 엽니다. 병합 커밋 방식으로 반영해 앱 버전과 배포 이력을 `develop`에 가져옵니다.
