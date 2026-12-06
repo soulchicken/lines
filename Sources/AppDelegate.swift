@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let action = shortcuts.action(for: key), action != .toggle else { return false }
         if action == .finish {
             if !event.isARepeat, let panel { confirmFinishInk(in: panel) }
-        } else {
+        } else if !event.isARepeat || action != .paste {
             panel?.perform(action)
         }
         return true
