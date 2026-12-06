@@ -74,6 +74,21 @@ final class InkStroke: InkMark {
         path.move(to: start)
     }
 
+    func duplicate() -> InkStroke {
+        let stroke = InkStroke(start: start, shape: shape, style: style)
+        stroke.isArrow = isArrow
+        stroke.bounds = bounds
+        stroke.lastSample = lastSample
+        stroke.anchor = anchor
+        stroke.startControl = startControl
+        stroke.path = path.mutableCopy()!
+        stroke.segments = segments
+        // Completed paths are never modified after being added to this array.
+        stroke.completed = completed
+        stroke.completedDistance = completedDistance
+        return stroke
+    }
+
     private func rectangle(from a: CGPoint, to b: CGPoint) -> CGRect {
         CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
     }

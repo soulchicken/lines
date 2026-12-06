@@ -27,6 +27,11 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         let ink: InkMark
         var offset = CGPoint.zero
         var bounds: CGRect { ink.bounds.offsetBy(dx: offset.x, dy: offset.y) }
+        var selectionBounds: CGRect { bounds.insetBy(dx: -2, dy: -2) }
+
+        func duplicate() -> Mark {
+            Mark(ink: (ink as? InkStroke)?.duplicate() ?? ink, offset: offset)
+        }
 
         func contains(_ point: CGPoint) -> Bool {
             if let stroke = ink as? InkStroke {
@@ -57,6 +62,8 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private let palette: PenPalette
     private var marks: [Mark] = []
+    private var selectedMarkIndex: Int?
+    private static var copiedMark: Mark?
     private var history: [Edit] = []
     private let live = LiveInkView()
     private let laser = LaserPointerView()
@@ -121,6 +128,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         finishMarkDrag()
         finishLiveInk()
         finishErasing()
+        selectMark(nil)
     }
 
     func clearLaserTrail() { laser.clear() }
@@ -213,6 +221,36 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private func markIndex(at point: CGPoint) -> Int? {
         marks.indices.reversed().first { marks[$0].contains(point) }
+    }
+
+    private func selectMark(_ index: Int?) {
+        guard index != selectedMarkIndex else { return }
+        for changed in [selectedMarkIndex, index].compactMap({ $0 }) {
+            setNeedsDisplay(marks[changed].selectionBounds.insetBy(dx: -2, dy: -2))
+        }
+        selectedMarkIndex = index
+    }
+
+    func copySelectedMark() {
+        guard let index = selectedMarkIndex else { return }
+        Self.copiedMark = marks[index].duplicate()
+    }
+
+    func pasteMark() {
+        guard var mark = Self.copiedMark?.duplicate() else { return }
+        finishCurrentEdit()
+        let original = mark.bounds
+        let step: CGFloat = 16
+        let dx = original.maxX + step <= bounds.maxX ? step : -step
+        let dy = original.minY - step >= bounds.minY ? -step : step
+        let x = max(bounds.minX, min(original.minX + dx, bounds.maxX - original.width))
+        let y = max(bounds.minY, min(original.minY + dy, bounds.maxY - original.height))
+        mark.offset.x += x - original.minX
+        mark.offset.y += y - original.minY
+        Self.copiedMark?.offset = mark.offset
+        record(mark)
+        selectMark(marks.count - 1)
+        updateCanvasCursor()
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -319,7 +357,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         finishMarkDrag()
         history.append(.replaceMark(index: index, previous: original))
         marks[index] = Mark(ink: updated)
-        setNeedsDisplay(original.bounds.union(updated.bounds).insetBy(dx: -1, dy: -1))
+        setNeedsDisplay(original.selectionBounds.union(marks[index].selectionBounds).insetBy(dx: -2, dy: -2))
         updateCanvasCursor()
     }
 
@@ -355,25 +393,31 @@ final class InkCanvas: NSView, NSTextViewDelegate {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if isLaserActive {
+            selectMark(nil)
             laser.press(at: point)
             return
         }
         if tool == .eraser {
+            selectMark(nil)
             finishErasing()
             eraserDrag = EraserDrag(lastPoint: point)
             erase(to: point)
             return
         }
         finishMarkDrag()
+        let selectsMark = event.modifierFlags.contains(.command)
         if textDraft != nil {
             commitText()
-            return
+            if !selectsMark { return }
         }
-        if event.modifierFlags.contains(.command), let index = markIndex(at: point) {
+        if selectsMark {
             finishLiveInk()
-            markDrag = MarkDrag(index: index, original: marks[index], start: point)
+            let index = markIndex(at: point)
+            selectMark(index)
+            if let index { markDrag = MarkDrag(index: index, original: marks[index], start: point) }
             return
         }
+        selectMark(nil)
         if tool == .text {
             if !marks.contains(where: { $0.ink is InkText && $0.bounds.contains(point) }) {
                 beginText(at: point)
@@ -382,7 +426,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
         let shape = strokeShape(for: tool)
         let stroke = InkStroke(start: point, shape: shape, style: defaultStrokeStyle(for: shape))
-        if shape == .freehand { record(stroke) }
+        if shape == .freehand { record(Mark(ink: stroke)) }
         live.stroke = stroke
         live.setNeedsDisplay(stroke.tipBounds)
     }
@@ -406,9 +450,9 @@ final class InkCanvas: NSView, NSTextViewDelegate {
                          max(0, bounds.maxY - originalBounds.maxY))
             let offset = CGPoint(x: drag.original.offset.x + dx, y: drag.original.offset.y + dy)
             if marks[drag.index].offset != offset {
-                let previous = marks[drag.index].bounds
+                let previous = marks[drag.index].selectionBounds
                 marks[drag.index].offset = offset
-                setNeedsDisplay(previous.union(marks[drag.index].bounds).insetBy(dx: -1, dy: -1))
+                setNeedsDisplay(previous.union(marks[drag.index].selectionBounds).insetBy(dx: -2, dy: -2))
             }
             return
         }
@@ -468,8 +512,8 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
     }
 
-    private func record(_ mark: InkMark) {
-        marks.append(Mark(ink: mark))
+    private func record(_ mark: Mark) {
+        marks.append(mark)
         history.append(.addMark)
     }
 
@@ -505,7 +549,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         draft.editor.unmarkText()
         if let mark = InkText(text: draft.editor.string, style: draft.style,
                               frame: draft.scroll.frame, canvasBounds: bounds) {
-            record(mark)
+            record(Mark(ink: mark))
             setNeedsDisplay(mark.bounds.insetBy(dx: -1, dy: -1))
         }
         cancelText()
@@ -522,7 +566,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
 
     private func finishLiveInk() {
         guard let stroke = live.stroke else { return }
-        if stroke.shape != .freehand && stroke.hasInk { record(stroke) }
+        if stroke.shape != .freehand && stroke.hasInk { record(Mark(ink: stroke)) }
         setNeedsDisplay(stroke.bounds)
         discardLiveInk()
     }
@@ -556,6 +600,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             if shape.hasInk { return }
         }
         guard let edit = history.popLast() else { return }
+        selectMark(nil)
         discardLiveInk()
         switch edit {
         case .addMark: marks.removeLast()
@@ -572,6 +617,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         finishErasing()
         finishMarkDrag()
         discardLiveInk()
+        selectMark(nil)
         guard !marks.isEmpty else { return }
         history.append(.removeMarks(marks))
         marks.removeAll()
@@ -589,6 +635,12 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             for mark in marks {
                 if let stroke = mark.ink as? InkStroke, stroke === live.stroke { continue }
                 mark.draw(in: context, dirtyRect: dirtyRect)
+            }
+            if let index = selectedMarkIndex {
+                context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+                context.setLineWidth(1.5)
+                context.setLineDash(phase: 0, lengths: [4, 3])
+                context.stroke(marks[index].selectionBounds)
             }
             context.restoreGState()
         }
@@ -680,6 +732,8 @@ final class InkPanel: NSPanel {
         case .text: canvas.selectTool(.text)
         case .laser: canvas.selectTool(.laser)
         case .eraser: canvas.selectTool(.eraser)
+        case .copy: canvas.copySelectedMark()
+        case .paste: canvas.pasteMark()
         case .undo: canvas.undoLastEdit()
         case .clear: canvas.clear()
         case .red: palette.select(.red)

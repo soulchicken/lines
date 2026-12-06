@@ -51,6 +51,54 @@ struct MarkDragTests {
         canvas.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 120, y: 255)))
         canvas.selectTool(.line)
         try checkMove(on: canvas, from: CGPoint(x: 80, y: 255), to: CGPoint(x: 215, y: 220))
+
+        try checkCopyPaste()
+    }
+
+    @MainActor private static func checkCopyPaste() throws {
+        let canvas = InkCanvas(palette: PenPalette())
+        canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 280)
+        canvas.selectTool(.line)
+        let start = CGPoint(x: 30, y: 100)
+        let end = CGPoint(x: 120, y: 100)
+        let firstPaste = CGPoint(x: 46, y: 84)
+        stroke(on: canvas, from: start, to: end, modifiers: .option)
+        let original = try pixels(on: canvas)
+        stroke(on: canvas, from: start, to: start, modifiers: .command)
+        let selected = try pixels(on: canvas)
+        precondition(selected == original, "Selection should not appear in a capture.")
+        canvas.copySelectedMark()
+        canvas.pasteMark()
+        let pasted = try pixels(on: canvas)
+        precondition(pasted != original)
+        precondition(canvas.canvasCursor(at: firstPaste, modifiers: .command) === NSCursor.openHand)
+
+        func colors(at point: CGPoint) -> NSMenu {
+            canvas.menu(for: mouse(.rightMouseDown, point))!.item(withTitle: "색상")!.submenu!
+        }
+        let firstColors = colors(at: firstPaste)
+        let originalColor = firstColors.items.first { $0.state == .on }!.title
+        let otherColor = firstColors.items.first { $0.state != .on }!
+        firstColors.performActionForItem(at: firstColors.index(of: otherColor))
+        precondition(colors(at: start).item(withTitle: originalColor)?.state == .on)
+        canvas.pasteMark()
+        let repeated = try pixels(on: canvas)
+        precondition(repeated != pasted)
+        precondition(colors(at: CGPoint(x: 62, y: 68)).item(withTitle: originalColor)?.state == .on)
+        canvas.undoLastEdit()
+        canvas.undoLastEdit()
+        let restored = try pixels(on: canvas)
+        precondition(restored == pasted, "Undo should restore the pasted mark's previous style.")
+        canvas.undoLastEdit()
+        let undone = try pixels(on: canvas)
+        precondition(undone == original, "One undo should remove the pasted mark.")
+
+        canvas.selectTool(.pen)
+        let empty = CGPoint(x: 200, y: 200)
+        stroke(on: canvas, from: start, to: start, modifiers: .command)
+        stroke(on: canvas, from: empty, to: empty, modifiers: .command)
+        let deselected = try pixels(on: canvas)
+        precondition(deselected == original, "Command-clicking blank canvas should not add ink.")
     }
 
     @MainActor private static func checkToolCursors(on canvas: InkCanvas) {

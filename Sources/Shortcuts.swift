@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 enum ShortcutAction: String, CaseIterable {
-    case toggle, pen, line, text, rectangle, laser, eraser, undo, clear, finish, capture, red, blue, green, yellow
+    case toggle, pen, line, text, rectangle, laser, eraser, copy, paste, undo, clear, finish, capture, red, blue, green, yellow
 
     static let toolSelections: [Self] = [.pen, .line, .text, .rectangle, .laser, .eraser]
 
@@ -15,6 +15,8 @@ enum ShortcutAction: String, CaseIterable {
         case .rectangle: return "사각형 선택"
         case .laser: return "레이저 선택"
         case .eraser: return "지우개 선택"
+        case .copy: return "선택한 필기 복사"
+        case .paste: return "필기 붙여넣기"
         case .undo: return "실행 취소"
         case .clear: return "전체 지우기"
         case .finish: return "필기 마치기"
@@ -35,6 +37,8 @@ enum ShortcutAction: String, CaseIterable {
         case .rectangle: return KeyBinding(kVK_ANSI_R, "R")
         case .laser: return KeyBinding(kVK_ANSI_A, "A")
         case .eraser: return KeyBinding(kVK_ANSI_S, "S")
+        case .copy: return KeyBinding(kVK_ANSI_C, "C", cmdKey)
+        case .paste: return KeyBinding(kVK_ANSI_V, "V", cmdKey)
         case .undo: return KeyBinding(kVK_ANSI_Z, "Z", cmdKey)
         case .clear: return KeyBinding(kVK_Delete, "Delete")
         case .finish: return KeyBinding(kVK_Escape, "Esc")
@@ -113,7 +117,7 @@ struct Shortcuts {
            let values = try? JSONDecoder().decode([String: KeyBinding].self, from: data) {
             saved = values
             // A new default must not take over a key the user already assigned.
-            for action in [.toggle, .capture] + ShortcutAction.toolSelections where saved[action.rawValue] == nil {
+            for action in [.toggle, .capture, .copy, .paste] + ShortcutAction.toolSelections where saved[action.rawValue] == nil {
                 let key = action.defaultKey
                 guard saved.values.contains(where: { $0.sameKeys(as: key) }) else { continue }
                 let masks = [cmdKey | shiftKey, cmdKey | optionKey, cmdKey | controlKey,
