@@ -1,10 +1,25 @@
 # Lines
 
-macOS 메뉴 막대에서 실행하는 강의용 화면 필기 앱입니다. 슬라이드나 코드 위에 펜으로 쓰고, 레이저 포인터로 내용을 짚고, 필기한 화면을 PNG로 저장할 수 있습니다.
+슬라이드나 코드 위에 펜으로 쓰는 강의용 화면 필기 앱입니다. macOS에서는 메뉴 막대에서 실행하며 레이저 포인터와 PNG 캡처도 지원합니다.
 
 ![Lines 도구 막대와 함께 강의 슬라이드에 화살표, 사각형, 밑줄, 텍스트를 추가한 화면](docs/images/lines-demo.png)
 
 도구별 동작과 설정 규칙은 [기능 명세](SPEC.md)에 정리했습니다.
+
+## Windows에서 실행하기
+
+[GitHub Releases](https://github.com/soulchicken/lines/releases)에서 `Lines-vX.Y.Z-windows-x64.zip`을 받아 압축을 풀고 `Lines.exe`를 실행하세요. .NET 런타임이 포함되어 있습니다.
+
+소스에서 실행하려면 Windows에 .NET 10 SDK를 설치한 뒤 저장소 루트의 PowerShell에서 다음 명령을 실행하세요.
+
+```powershell
+dotnet run --project windows/Lines.csproj
+```
+
+1. PowerPoint 슬라이드 쇼를 시작하고 필기할 디스플레이에 마우스 포인터를 놓으세요.
+2. **Ctrl+Alt+P**를 누르고 마우스 왼쪽 버튼을 누른 채 드래그해서 빨간 획을 그리세요.
+3. **Ctrl+Alt+P**를 다시 누르세요. 획은 화면의 같은 위치에 남아요. 방향키나 클릭으로 슬라이드를 넘길 수 있습니다.
+4. 같은 단축키를 한 번 더 누르면 이어서 그릴 수 있습니다. 획을 지우고 필기를 마치려면 작업 표시줄 알림 영역의 **Lines** 아이콘을 우클릭하고 **필기 마치기**를 선택하세요. 새로 시작하면 포인터가 있는 디스플레이에서 빈 캔버스가 열립니다.
 
 ## 다른 Mac에서 실행하기
 
@@ -129,9 +144,23 @@ make run
 3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 macOS 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
 4. 릴리스 동기화용으로 `main`에서 `develop`으로 PR을 엽니다. 병합 커밋 방식으로 반영해 앱 버전과 배포 이력을 `develop`에 가져옵니다.
 
+### Windows 배포 절차
+
+1. 릴리스 브랜치에서 `windows/Lines.csproj`의 `Version`을 올리고 릴리스 PR을 `main`에 병합합니다.
+2. 병합 커밋에 Windows 앱 버전과 같은 태그를 붙이고 푸시합니다.
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   git tag -a windows/v0.1.0 -m "Lines 0.1.0 (Windows)"
+   git push origin refs/tags/windows/v0.1.0
+   ```
+
+3. GitHub Actions가 `Lines-v0.1.0-windows-x64.zip`을 빌드해 해당 태그의 GitHub 릴리스에 게시합니다. 배포 후 `main`에서 `develop`으로 동기화 PR을 엽니다.
+
 ### 플랫폼별 태그 규칙
 
-macOS와 Windows는 버전을 따로 관리합니다. Windows 태그는 Windows 릴리스 자동화가 준비되면 사용합니다.
+macOS와 Windows는 버전을 따로 관리합니다.
 
 | 플랫폼 | 태그 형식 | 예시 |
 | --- | --- | --- |

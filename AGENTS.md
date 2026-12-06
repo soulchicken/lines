@@ -11,7 +11,7 @@ Lines는 강의 자료 위에 잠깐 필기한 뒤 발표로 돌아가는 macOS 
 
 ## 플랫폼별 릴리스 태그
 
-- macOS는 `macos/vX.Y.Z` 형식으로 태그를 붙이며, 태그의 버전은 `Info.plist`의 앱 버전과 일치시킨다. Windows는 릴리스 자동화가 준비되면 `windows/vX.Y.Z` 형식으로 별도의 버전을 관리한다.
+- macOS는 `macos/vX.Y.Z`, Windows는 `windows/vX.Y.Z` 형식으로 태그를 붙인다. 태그의 버전은 macOS의 `Info.plist`와 Windows의 `windows/Lines.csproj`에 있는 해당 앱 버전과 일치시킨다.
 - 이미 게시한 `v0.1.0`, `v0.1.1` 등 접두사 없는 태그는 기존 macOS 릴리스에 연결된 상태로 유지한다. macOS 노트는 직전 `macos/` 태그와 비교하며, 첫 전환 때는 마지막 접두사 없는 macOS 태그를 기준으로 삼는다.
 
 ## 커밋 메시지
