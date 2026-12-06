@@ -5,14 +5,20 @@ Lines는 강의 자료 위에 잠깐 필기한 뒤 발표로 돌아가는 macOS 
 ## 작업 브랜치와 PR
 
 - `main`은 배포 기준 브랜치이고, `develop`은 다음 릴리스에 들어갈 변경을 통합하는 브랜치다.
-- `feature/add-ink-tool`, `fix/laser-trail`, `docs/update-release-guide` 같은 작업 브랜치는 최신 `origin/develop`에서 만든다. 검증 후 `develop`을 대상으로 PR을 열고, 본문에 변경 내용과 확인한 동작을 적는다.
-- 릴리스할 때는 최신 `origin/develop`에서 `release/vX.Y.Z`를 만들어 버전을 올린다. 검증한 릴리스 PR은 `main`에 병합 커밋 방식으로 반영한다. 앱 버전과 같은 태그를 그 병합 커밋에 붙이고, `main`을 `develop`으로 다시 병합해 버전 변경을 반영한다.
+- `feature/add-ink-tool`, `fix/laser-trail`, `docs/update-release-guide` 같은 작업 브랜치는 최신 `origin/develop`에서 만든다. 검증 후 `develop`을 대상으로 PR을 열고, 본문에 변경 내용과 확인한 동작을 적는다. 일반 PR은 병합 전에 작업 브랜치를 최신 `origin/develop`에 리베이스한 뒤 스쿼시 병합한다.
+- 릴리스할 때는 최신 `origin/develop`에서 `release/vX.Y.Z`를 만들어 버전을 올린다. 릴리스 PR은 `main`에 병합 커밋 방식으로 반영하고, PR과 병합 커밋 제목은 `release: vX.Y.Z` 형식으로 작성한다. 해당 병합 커밋에 앱 버전과 같은 태그를 붙인다.
+- 릴리스 동기화는 `main`에서 `develop`으로 PR을 열어 병합 커밋 방식으로 반영한다. 배포 커밋과 버전 변경을 `develop` 이력에 가져온다.
+
+## 플랫폼별 릴리스 태그
+
+- macOS는 `macos/vX.Y.Z`, Windows는 `windows/vX.Y.Z` 형식으로 태그를 붙인다. 태그의 버전은 macOS의 `Info.plist`와 Windows의 `windows/Lines.csproj`에 있는 해당 앱 버전과 일치시킨다.
+- 이미 게시한 `v0.1.0`, `v0.1.1` 등 접두사 없는 태그는 기존 macOS 릴리스에 연결된 상태로 유지한다. macOS 노트는 직전 `macos/` 태그와 비교하며, 첫 전환 때는 마지막 접두사 없는 macOS 태그를 기준으로 삼는다.
 
 ## 커밋 메시지
 
 Conventional Commits 형식을 사용한다. `feat`, `fix`, `docs`처럼 변경에 맞는 유형 뒤에 콜론과 공백을 쓰고, 제목과 필요한 본문은 한국어로 작성한다. 예시 제목은 `fix: 텍스트 상자 배경을 투명하게 변경`이다.
 
-릴리스 노트 자동화는 `main`에 반영된 `feat`와 `fix` 커밋 제목을 사용한다. 작업 PR을 `develop`에 스쿼시 병합할 때는 최종 커밋 제목에 같은 형식을 적용한다. 릴리스 PR은 병합 커밋을 생성해 이 제목들을 이력에 남긴다.
+일반 PR의 스쿼시 커밋 제목에도 Conventional Commits 형식을 적용한다. 릴리스 노트 자동화는 릴리스 병합으로 `main`에 들어온 `feat`와 `fix` 커밋 제목을 사용한다.
 
 ## 빌드와 실행
 

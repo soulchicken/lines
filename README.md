@@ -1,10 +1,25 @@
 # Lines
 
-macOS 메뉴 막대에서 실행하는 강의용 화면 필기 앱입니다. 슬라이드나 코드 위에 펜으로 쓰고, 레이저 포인터로 내용을 짚고, 필기한 화면을 PNG로 저장할 수 있습니다.
+슬라이드나 코드 위에 펜으로 쓰는 강의용 화면 필기 앱입니다. macOS에서는 메뉴 막대에서 실행하며 레이저 포인터와 PNG 캡처도 지원합니다.
 
 ![Lines 도구 막대와 함께 강의 슬라이드에 화살표, 사각형, 밑줄, 텍스트를 추가한 화면](docs/images/lines-demo.png)
 
 도구별 동작과 설정 규칙은 [기능 명세](SPEC.md)에 정리했습니다.
+
+## Windows에서 실행하기
+
+[GitHub Releases](https://github.com/soulchicken/lines/releases)에서 `Lines-vX.Y.Z-windows-x64.zip`을 받아 압축을 풀고 `Lines.exe`를 실행하세요. .NET 런타임이 포함되어 있습니다.
+
+소스에서 실행하려면 Windows에 .NET 10 SDK를 설치한 뒤 저장소 루트의 PowerShell에서 다음 명령을 실행하세요.
+
+```powershell
+dotnet run --project windows/Lines.csproj
+```
+
+1. PowerPoint 슬라이드 쇼를 시작하고 필기할 디스플레이에 마우스 포인터를 놓으세요.
+2. **Ctrl+Alt+P**를 누르고 마우스 왼쪽 버튼을 누른 채 드래그해서 빨간 획을 그리세요.
+3. **Ctrl+Alt+P**를 다시 누르세요. 획은 화면의 같은 위치에 남아요. 방향키나 클릭으로 슬라이드를 넘길 수 있습니다.
+4. 같은 단축키를 한 번 더 누르면 이어서 그릴 수 있습니다. 획을 지우고 필기를 마치려면 작업 표시줄 알림 영역의 **Lines** 아이콘을 우클릭하고 **필기 마치기**를 선택하세요. 새로 시작하면 포인터가 있는 디스플레이에서 빈 캔버스가 열립니다.
 
 ## 다른 Mac에서 실행하기
 
@@ -40,7 +55,7 @@ macOS 14 Sonoma 이상이 필요합니다. [GitHub Releases](https://github.com/
 | `⌘Z` | 마지막 획 취소. 전체 지우기 직후에는 지운 획 복원 |
 | `Delete` | 필기 전체 지우기 |
 | `⌘S` | 현재 디스플레이와 필기를 PNG로 저장 |
-| `⌘,` | 필기 중 단축키 설정 열기 |
+| `⌘,` | 필기 중 설정 열기 |
 | `Esc` | 필기 종료 확인 |
 
 - **지우개**를 선택하고 필기 위를 클릭하거나 드래그하세요. 닿은 획, 도형, 텍스트가 통째로 지워집니다. `⌘Z`를 누르면 한 번의 드래그로 지운 필기를 함께 복원합니다.
@@ -54,9 +69,11 @@ macOS 14 Sonoma 이상이 필요합니다. [GitHub Releases](https://github.com/
 - **레이저 포인터**를 선택하면 빛나는 색 점이 마우스 커서를 따라옵니다. 누른 채 움직이면 꼬리가 남고, 버튼을 놓으면 우클릭 메뉴의 **사라지는 시간**에 맞춰 꼬리가 뒤쪽부터 흐려집니다. 커서는 같은 시간이 지나면 평소 밝기로 돌아옵니다. 기본값은 1.4초입니다.
 - **단축키 변경**은 메뉴 막대의 **설정…**에서 동작 옆 버튼을 클릭하고 새 조합을 누르면 바로 적용됩니다. 전역 단축키에는 ⌘, ⌥, ⌃ 중 하나를 포함하세요. **기본 단축키로 복원**으로 처음 설정을 되돌릴 수 있습니다.
 
-## 권한 미리 설정하기
+## 로그인 시 실행과 캡처 권한
 
-메뉴 막대의 **설정…** 또는 필기 중 **⌘,**를 누르면 **권한**에서 화면 캡처 권한 상태를 볼 수 있습니다. **권한 요청**을 누르거나 **설정 열기…**를 선택해 macOS에서 Lines를 허용하세요. 캡처는 **화면 및 시스템 오디오 녹음**에서 허용할 수 있습니다. 권한을 받으면 Lines가 자동으로 재실행되고 설정창에 **허용됨**이 표시됩니다. 필기 중이라면 필기를 마친 뒤 재실행합니다.
+메뉴 막대의 **설정…** 또는 필기 중 **⌘,**로 설정을 엽니다. **일반**의 **로그인 시 실행**을 켜면 Mac에 로그인할 때 Lines가 메뉴 막대에 열립니다. macOS 승인이 필요하면 **로그인 항목 열기…**에서 Lines를 허용하세요.
+
+**권한**의 화면 캡처 행에 **캡처 가능**이 보이면 바로 캡처할 수 있습니다. 권한이 필요하면 **허용하기…**를 누르세요. 승인 창이 보이지 않으면 **시스템 설정 열기…**에서 Lines를 허용하세요. 권한을 받으면 Lines가 자동으로 다시 열립니다. 필기 중이라면 필기를 마친 뒤 다시 열립니다.
 
 ## 캡처와 화면 공유
 
@@ -101,19 +118,53 @@ make run
    git push -u origin feature/add-ink-tool
    ```
 
-3. 검토가 끝나면 PR을 병합해 `develop`에 반영합니다. 기능 추가나 버그 수정 PR을 스쿼시 병합할 때는 최종 커밋 제목에 각각 `feat`나 `fix`를 붙입니다. 이 제목이 릴리스 노트에 들어갑니다.
+3. 검토가 끝나면 작업 브랜치를 최신 `develop` 위로 리베이스합니다. 이미 푸시한 커밋이 리베이스로 바뀌면 `git push --force-with-lease`로 PR 브랜치를 갱신합니다.
+
+   ```sh
+   git fetch origin
+   git rebase origin/develop
+   ```
+
+4. 일반 PR은 스쿼시 병합합니다. 기능 추가와 버그 수정의 최종 커밋 제목에 각각 `feat`와 `fix`를 붙이면 릴리스 노트에 들어갑니다.
 
 ## 릴리스하기
 
+### macOS 배포 절차
+
 1. 최신 `origin/develop`에서 `release/v0.2.0`처럼 릴리스 브랜치를 만듭니다. `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
-2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 `main`을 대상으로 PR을 엽니다. 기능·수정 커밋을 릴리스 노트에 남길 수 있도록 병합 커밋 방식으로 병합합니다. `main`에서 그 병합 커밋에 앱 버전과 같은 태그를 붙이고 푸시합니다. 아래는 `0.2.0` 예시입니다.
+2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 `main`을 대상으로 릴리스 PR을 엽니다. PR 제목과 병합 커밋 제목은 `release: v0.2.0`처럼 작성합니다. 기능·수정 커밋을 릴리스 노트에 남길 수 있도록 병합 커밋 방식으로 병합하고, 그 커밋에 앱 버전과 같은 태그를 붙여 푸시합니다.
 
    ```sh
    git switch main
    git pull --ff-only
-   git tag -a v0.2.0 -m "Lines 0.2.0"
-   git push origin v0.2.0
+   git tag -a macos/v0.2.0 -m "Lines 0.2.0"
+   git push origin refs/tags/macos/v0.2.0
    ```
 
-3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
-4. `main`을 소스, `develop`을 대상으로 PR을 엽니다. 병합 커밋 방식으로 반영해 앱 버전과 배포 이력을 `develop`에 가져옵니다.
+3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 macOS 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
+4. 릴리스 동기화용으로 `main`에서 `develop`으로 PR을 엽니다. 병합 커밋 방식으로 반영해 앱 버전과 배포 이력을 `develop`에 가져옵니다.
+
+### Windows 배포 절차
+
+1. 릴리스 브랜치에서 `windows/Lines.csproj`의 `Version`을 올리고 릴리스 PR을 `main`에 병합합니다.
+2. 병합 커밋에 Windows 앱 버전과 같은 태그를 붙이고 푸시합니다.
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   git tag -a windows/v0.1.0 -m "Lines 0.1.0 (Windows)"
+   git push origin refs/tags/windows/v0.1.0
+   ```
+
+3. GitHub Actions가 `Lines-v0.1.0-windows-x64.zip`을 빌드해 해당 태그의 GitHub 릴리스에 게시합니다. 배포 후 `main`에서 `develop`으로 동기화 PR을 엽니다.
+
+### 플랫폼별 태그 규칙
+
+macOS와 Windows는 버전을 따로 관리합니다.
+
+| 플랫폼 | 태그 형식 | 예시 |
+| --- | --- | --- |
+| macOS | `macos/vX.Y.Z` | `macos/v0.2.0` |
+| Windows | `windows/vX.Y.Z` | `windows/v0.1.0` |
+
+기존 `v0.1.0`, `v0.1.1` 등 접두사 없는 macOS 태그는 이름과 연결된 커밋을 유지합니다. 첫 `macos/` 릴리스 노트는 마지막 접두사 없는 macOS 태그부터 비교합니다. Windows는 자체 첫 버전부터 시작합니다.
