@@ -114,9 +114,7 @@ make run
 
 ## 릴리스하기
 
-### 현재 macOS 배포 절차
-
-플랫폼별 릴리스 자동화가 준비되기 전에는 `vX.Y.Z` 태그로 macOS 릴리스를 만듭니다.
+### macOS 배포 절차
 
 1. 최신 `origin/develop`에서 `release/v0.2.0`처럼 릴리스 브랜치를 만듭니다. `Info.plist`의 `CFBundleShortVersionString`을 새 앱 버전으로 바꾸고 `CFBundleVersion`을 1 올립니다. `0.x`에서는 기능을 추가하면 두 번째 숫자를, 버그만 수정하면 세 번째 숫자를 올립니다.
 2. `make`와 `codesign --verify --deep --strict Lines.app`으로 확인한 뒤 `main`을 대상으로 릴리스 PR을 엽니다. PR 제목과 병합 커밋 제목은 `release: v0.2.0`처럼 작성합니다. 기능·수정 커밋을 릴리스 노트에 남길 수 있도록 병합 커밋 방식으로 병합하고, 그 커밋에 앱 버전과 같은 태그를 붙여 푸시합니다.
@@ -124,20 +122,20 @@ make run
    ```sh
    git switch main
    git pull --ff-only
-   git tag -a v0.2.0 -m "Lines 0.2.0"
-   git push origin v0.2.0
+   git tag -a macos/v0.2.0 -m "Lines 0.2.0"
+   git push origin refs/tags/macos/v0.2.0
    ```
 
-3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
+3. [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 초안을 엽니다. 직전 macOS 태그 이후의 `feat`와 `fix`로 작성된 노트와 유니버설 ZIP·DMG 첨부를 확인한 뒤 게시합니다.
 4. 릴리스 동기화용으로 `main`에서 `develop`으로 PR을 엽니다. 병합 커밋 방식으로 반영해 앱 버전과 배포 이력을 `develop`에 가져옵니다.
 
-### 전환 이후 플랫폼별 태그 규칙
+### 플랫폼별 태그 규칙
 
-macOS와 Windows는 버전을 따로 올립니다. 플랫폼별 릴리스 자동화가 준비되면 각 앱 버전에 아래 형식의 태그를 붙입니다.
+macOS와 Windows는 버전을 따로 관리합니다. Windows 태그는 Windows 릴리스 자동화가 준비되면 사용합니다.
 
 | 플랫폼 | 태그 형식 | 예시 |
 | --- | --- | --- |
 | macOS | `macos/vX.Y.Z` | `macos/v0.2.0` |
 | Windows | `windows/vX.Y.Z` | `windows/v0.1.0` |
 
-기존 `v0.1.0`, `v0.1.1` 등 접두사 없는 macOS 태그는 이름과 연결된 커밋을 유지합니다. macOS는 기존 버전 이력을 이어가고, Windows는 자체 첫 버전부터 시작합니다.
+기존 `v0.1.0`, `v0.1.1` 등 접두사 없는 macOS 태그는 이름과 연결된 커밋을 유지합니다. 첫 `macos/` 릴리스 노트는 마지막 접두사 없는 macOS 태그부터 비교합니다. Windows는 자체 첫 버전부터 시작합니다.
