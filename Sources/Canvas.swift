@@ -95,13 +95,15 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         toolbar.makeColorMenu = { [weak self] in self?.toolColorMenu(for: $0) }
         laser.onCursorChange = { [weak self] in
             guard let self, self.isLaserActive else { return }
-            self.window?.invalidateCursorRects(for: self)
+            self.updateCanvasCursor()
         }
         addSubview(toolbar)
         NSLayoutConstraint.activate([
             toolbar.centerXAnchor.constraint(equalTo: centerXAnchor),
             toolbar.topAnchor.constraint(equalTo: topAnchor, constant: 52)
         ])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: nil))
         menu = palette.makeMenu()
         refreshToolbarColor()
     }
@@ -118,7 +120,6 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         self.tool = tool
         laser.clear()
         laser.isHidden = !isLaserActive
-        window?.invalidateCursorRects(for: self)
         updateCanvasCursor()
         onToolChange?()
     }
@@ -149,26 +150,33 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         }
     }
 
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: drawingCursor)
+    override func cursorUpdate(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let cursor = canvasCursor(at: point, modifiers: NSEvent.modifierFlags) {
+            cursor.set()
+        } else {
+            super.cursorUpdate(with: event)
+        }
     }
 
     func canvasCursor(at point: CGPoint, modifiers: NSEvent.ModifierFlags) -> NSCursor? {
-        guard !isLaserActive, bounds.contains(point) else { return nil }
+        guard bounds.contains(point) else { return nil }
         if markDrag != nil { return .closedHand }
         if toolbar.frame.contains(point) { return .arrow }
         if let draft = textDraft {
             return draft.scroll.frame.contains(point) ? nil : .iBeam
         }
-        if tool != .eraser, live.stroke == nil, modifiers.contains(.command), markIndex(at: point) != nil { return .openHand }
+        if !isLaserActive, tool != .eraser, live.stroke == nil,
+           modifiers.contains(.command), markIndex(at: point) != nil { return .openHand }
         return drawingCursor
     }
 
     func updateCanvasCursor(at location: CGPoint? = nil, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
-        guard !isLaserActive, let window, window.isKeyWindow else { return }
+        guard let window, window.isKeyWindow, !window.ignoresMouseEvents else { return }
         let point = convert(location ?? window.mouseLocationOutsideOfEventStream, from: nil)
-        canvasCursor(at: point, modifiers: modifiers)?.set()
+        if let cursor = canvasCursor(at: point, modifiers: modifiers), cursor !== NSCursor.current {
+            cursor.set()
+        }
     }
 
     private func strokePreferencePrefix(for shape: InkStroke.Shape) -> String {
@@ -702,8 +710,6 @@ final class InkPanel: NSPanel {
         switch event.type {
         case .flagsChanged:
             canvas.updateCanvasCursor(modifiers: event.modifierFlags)
-        case .cursorUpdate:
-            canvas.updateCanvasCursor()
         case .mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp:
             canvas.updateCanvasCursor(at: event.locationInWindow, modifiers: event.modifierFlags)
         default:

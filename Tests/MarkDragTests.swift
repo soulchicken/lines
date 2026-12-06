@@ -118,6 +118,9 @@ struct MarkDragTests {
             let y = Int(cursor.hotSpot.y * CGFloat(bitmap.pixelsHigh) / cursor.image.size.height)
             precondition(bitmap.colorAt(x: x, y: y)!.alphaComponent > 0.9, "The cursor must mark its hotspot.")
         }
+        canvas.selectTool(.laser)
+        precondition(canvas.canvasCursor(at: point, modifiers: []) === canvas.drawingCursor)
+        canvas.selectTool(.pen)
     }
 
     @MainActor private static func checkMove(on canvas: InkCanvas, from start: CGPoint, to end: CGPoint) throws {

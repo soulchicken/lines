@@ -124,11 +124,6 @@ final class InkToolbar: NSStackView {
     @objc private func undoEdit() { onAction?(.undo) }
     @objc private func finishInk() { onAction?(.finish) }
 
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .arrow)
-    }
-
     // Consume clicks in the padding and between controls before they reach the canvas.
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) {}
