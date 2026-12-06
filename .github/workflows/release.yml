@@ -1,9 +1,9 @@
-name: 릴리스 초안
+name: macOS 릴리스 초안
 
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'macos/v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: write
@@ -27,20 +27,19 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           version=$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)
-          tag_pattern='^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'
-          if [[ ! $tag =~ $tag_pattern || $tag != "v$version" ]]; then
-            printf '태그 %s가 앱 버전 %s와 일치하는 vX.Y.Z 형식이어야 합니다.\n' "$tag" "$version" >&2
+          version_pattern='v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)'
+          tag_pattern="^macos/${version_pattern}$"
+          if [[ ! $tag =~ $tag_pattern || $tag != "macos/v$version" ]]; then
+            printf '태그 %s가 앱 버전 %s와 일치하는 macos/vX.Y.Z 형식이어야 합니다.\n' "$tag" "$version" >&2
             exit 1
           fi
 
           notes="$RUNNER_TEMP/lines-release-notes.md"
-          if [[ $tag == v0.1.0 ]]; then
-            cp .github/release-notes/v0.1.0.md "$notes"
-            exit 0
-          fi
-
-          previous_tag=$(git tag --merged HEAD^ --sort=-version:refname | awk -v pattern="$tag_pattern" '
-            !found && $0 ~ pattern { print; found = 1 }
+          previous_tag=$(git tag --merged HEAD^ --sort=-version:refname | awk \
+            -v macos_pattern="$tag_pattern" -v legacy_pattern="^${version_pattern}$" '
+            !macos && $0 ~ macos_pattern { macos = $0 }
+            !legacy && $0 ~ legacy_pattern { legacy = $0 }
+            END { print (macos ? macos : legacy) }
           ')
           if [[ -z $previous_tag ]]; then
             printf '이전 릴리스 태그를 찾을 수 없습니다.\n' >&2
@@ -56,7 +55,7 @@ jobs:
             }
           ' > "$notes"
           printf '[전체 변경 내역](%s/%s/compare/%s...%s)\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous_tag" "$tag" >> "$notes"
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "${previous_tag//\//%2F}" "${tag//\//%2F}" >> "$notes"
 
       - name: 유니버설 ZIP 및 DMG 빌드
         run: bash Scripts/package-release.sh "$RUNNER_TEMP/lines-release"
@@ -66,10 +65,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="$GITHUB_REF_NAME"
+          version_tag="${tag#macos/}"
           release="$RUNNER_TEMP/lines-release.json"
           if ! gh release view "$tag" --json isDraft,assets > "$release"; then
             gh release create "$tag" --verify-tag --draft \
-              --title "Lines ${tag#v}" --notes-file "$RUNNER_TEMP/lines-release-notes.md"
+              --title "Lines ${version_tag#v}" --notes-file "$RUNNER_TEMP/lines-release-notes.md"
             gh release view "$tag" --json isDraft,assets > "$release"
           fi
           if ! jq -e '.isDraft' "$release" >/dev/null; then
@@ -78,7 +78,7 @@ jobs:
 
           missing=()
           for extension in zip dmg; do
-            name="Lines-$tag-macos-universal.$extension"
+            name="Lines-$version_tag-macos-universal.$extension"
             state=$(jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .state' "$release")
             case "$state" in
               uploaded) ;;
