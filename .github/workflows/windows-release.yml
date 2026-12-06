@@ -1,0 +1,94 @@
+name: Windows 릴리스
+
+on:
+  push:
+    tags:
+      - 'windows/v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Windows x64 ZIP 빌드
+        id: build
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $tagPattern = '^windows/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          $project = 'windows/Lines.csproj'
+          $version = ([xml](Get-Content -Raw $project)).Project.PropertyGroup.Version
+          if ($tag -cnotmatch $tagPattern -or $tag -cne "windows/v$version") {
+            throw "태그 ${tag}가 Windows 앱 버전 ${version}과 일치하는 windows/vX.Y.Z 형식이어야 합니다."
+          }
+
+          $publish = Join-Path $env:RUNNER_TEMP 'lines-windows'
+          dotnet publish $project -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o $publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $archive = Join-Path $env:RUNNER_TEMP "Lines-v$version-windows-x64.zip"
+          Compress-Archive -LiteralPath (Join-Path $publish 'Lines.exe') -DestinationPath $archive -Force
+          "version=$version", "archive=$archive" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: GitHub Releases에 게시
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+          ARCHIVE: ${{ steps.build.outputs.archive }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $assetName = Split-Path -Leaf $env:ARCHIVE
+          $release = gh release view $tag --json isDraft,assets 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $previous = git tag --merged 'HEAD^' --sort=-version:refname -- 'windows/v*' |
+              Where-Object { $_ -cmatch '^windows/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' } |
+              Select-Object -First 1
+            $range = if ($previous) { "refs/tags/${previous}..HEAD" } else { 'HEAD' }
+            $subjects = git log --no-merges --reverse --format=%s $range -- windows/
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $notes = @('ZIP을 풀고 `Lines.exe`를 실행하세요.', '')
+            foreach ($section in @(@{ Type = 'feat'; Title = '새 기능' }, @{ Type = 'fix'; Title = '수정 사항' })) {
+              $pattern = '^' + $section.Type + '(\([^)]*\))?!?: '
+              $items = @($subjects | Where-Object { $_ -cmatch $pattern } | ForEach-Object { '- ' + ($_ -creplace $pattern, '') })
+              if ($items.Count -gt 0) {
+                $notes += @("## $($section.Title)", '') + $items + @('')
+              }
+            }
+            $notesFile = Join-Path $env:RUNNER_TEMP 'lines-windows-release-notes.md'
+            $notes | Set-Content -LiteralPath $notesFile -Encoding utf8
+
+            gh release create $tag $env:ARCHIVE --verify-tag --latest=false `
+              --title "Lines $env:VERSION (Windows)" --notes-file $notesFile
+            exit $LASTEXITCODE
+          }
+
+          $release = $release | ConvertFrom-Json
+          $asset = $release.assets | Where-Object { $_.name -ceq $assetName }
+          if (!$asset) {
+            gh release upload $tag $env:ARCHIVE
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif ($asset.state -ne 'uploaded') {
+            throw "첨부 파일 $assetName 상태를 확인하세요 ($($asset.state))."
+          }
+          if ($release.isDraft) {
+            gh release edit $tag --draft=false --latest=false
+            exit $LASTEXITCODE
+          }
