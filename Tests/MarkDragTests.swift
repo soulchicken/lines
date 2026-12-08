@@ -52,7 +52,37 @@ struct MarkDragTests {
         canvas.selectTool(.line)
         try checkMove(on: canvas, from: CGPoint(x: 80, y: 255), to: CGPoint(x: 215, y: 220))
 
+        try checkConstrainedMove()
         try checkCopyPaste()
+    }
+
+    @MainActor private static func checkConstrainedMove() throws {
+        let canvas = InkCanvas(palette: PenPalette())
+        canvas.frame = CGRect(x: 0, y: 0, width: 400, height: 280)
+        let start = CGPoint(x: 60, y: 60)
+        stroke(on: canvas, from: start, to: start)
+        let original = try pixels(on: canvas)
+        let constrained: NSEvent.ModifierFlags = [.command, .shift]
+        let moves = [(CGPoint(x: 130, y: 85), CGPoint(x: 130, y: 60)),
+                     (CGPoint(x: 85, y: 130), CGPoint(x: 60, y: 130))]
+        for (pointer, projected) in moves {
+            canvas.mouseDown(with: mouse(.leftMouseDown, start, constrained))
+            canvas.mouseDragged(with: mouse(.leftMouseDragged, pointer, constrained))
+            let snapped = try pixels(on: canvas)
+            precondition(snapped != original)
+            canvas.updateModifierPreview(.command)
+            let free = try pixels(on: canvas)
+            precondition(free != snapped, "Releasing Shift should restore diagonal movement at the current pointer.")
+            canvas.updateModifierPreview(constrained)
+            let resnapped = try pixels(on: canvas)
+            precondition(resnapped == snapped, "Pressing Shift should constrain the current drag immediately.")
+            canvas.mouseUp(with: mouse(.leftMouseUp, pointer, constrained))
+            precondition(canvas.canvasCursor(at: projected, modifiers: .command) === NSCursor.openHand)
+            precondition(canvas.canvasCursor(at: pointer, modifiers: .command) === canvas.drawingCursor)
+            canvas.undoLastEdit()
+            let restored = try pixels(on: canvas)
+            precondition(restored == original, "One undo should restore the initial position.")
+        }
     }
 
     @MainActor private static func checkCopyPaste() throws {
