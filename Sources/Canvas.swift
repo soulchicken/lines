@@ -53,6 +53,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
         let index: Int
         let original: Mark
         let start: CGPoint
+        var lastPoint: CGPoint
     }
 
     private struct EraserDrag {
@@ -422,7 +423,7 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             finishLiveInk()
             let index = markIndex(at: point)
             selectMark(index)
-            if let index { markDrag = MarkDrag(index: index, original: marks[index], start: point) }
+            if let index { markDrag = MarkDrag(index: index, original: marks[index], start: point, lastPoint: point) }
             return
         }
         selectMark(nil)
@@ -449,27 +450,36 @@ final class InkCanvas: NSView, NSTextViewDelegate {
             erase(to: point)
             return
         }
-        if let drag = markDrag {
-            let originalBounds = drag.original.bounds
-            // Existing ink can touch the canvas edge. A grab alone should leave it in place.
-            let dx = min(max(point.x - drag.start.x, min(0, bounds.minX - originalBounds.minX)),
-                         max(0, bounds.maxX - originalBounds.maxX))
-            let dy = min(max(point.y - drag.start.y, min(0, bounds.minY - originalBounds.minY)),
-                         max(0, bounds.maxY - originalBounds.maxY))
-            let offset = CGPoint(x: drag.original.offset.x + dx, y: drag.original.offset.y + dy)
-            if marks[drag.index].offset != offset {
-                let previous = marks[drag.index].selectionBounds
-                marks[drag.index].offset = offset
-                setNeedsDisplay(previous.union(marks[drag.index].selectionBounds).insetBy(dx: -2, dy: -2))
-            }
-            return
-        }
+        if updateMarkDrag(to: point, modifiers: event.modifierFlags) { return }
         if let dirty = live.stroke?.append(point, arrow: event.modifierFlags.contains(.option)) {
             live.setNeedsDisplay(dirty)
         }
     }
 
-    func updateArrowPreview(_ modifiers: NSEvent.ModifierFlags) {
+    private func updateMarkDrag(to point: CGPoint?, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard let drag = markDrag else { return false }
+        let point = point ?? drag.lastPoint
+        markDrag?.lastPoint = point
+        var dx = point.x - drag.start.x
+        var dy = point.y - drag.start.y
+        if modifiers.contains(.shift) {
+            if abs(dx) >= abs(dy) { dy = 0 } else { dx = 0 }
+        }
+        let originalBounds = drag.original.bounds
+        // Existing ink can touch the canvas edge. A grab alone should leave it in place.
+        dx = min(max(dx, min(0, bounds.minX - originalBounds.minX)), max(0, bounds.maxX - originalBounds.maxX))
+        dy = min(max(dy, min(0, bounds.minY - originalBounds.minY)), max(0, bounds.maxY - originalBounds.maxY))
+        let offset = CGPoint(x: drag.original.offset.x + dx, y: drag.original.offset.y + dy)
+        if marks[drag.index].offset != offset {
+            let previous = marks[drag.index].selectionBounds
+            marks[drag.index].offset = offset
+            setNeedsDisplay(previous.union(marks[drag.index].selectionBounds).insetBy(dx: -2, dy: -2))
+        }
+        return true
+    }
+
+    func updateModifierPreview(_ modifiers: NSEvent.ModifierFlags) {
+        if updateMarkDrag(to: nil, modifiers: modifiers) { return }
         if let dirty = live.stroke?.updateArrow(modifiers.contains(.option)) { live.setNeedsDisplay(dirty) }
     }
 
@@ -703,8 +713,8 @@ final class InkPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .flagsChanged && canvas.tool == .line {
-            canvas.updateArrowPreview(event.modifierFlags)
+        if event.type == .flagsChanged {
+            canvas.updateModifierPreview(event.modifierFlags)
         }
         super.sendEvent(event)
         switch event.type {
