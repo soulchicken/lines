@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 // xcrun swiftc -module-cache-path .build/modules $(find Sources -name '*.swift' ! -name main.swift) \
 //     Tests/InkPauseTests.swift -o .build/lines-ink-pause-tests
@@ -11,6 +12,9 @@ struct InkPauseTests {
         delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification,
                                                             object: app))
 
+        sendBacktick(to: nil)
+        precondition(delegate.panel == nil)
+
         delegate.toggleInk()
         let panel = delegate.panel!
         let canvas = panel.canvas
@@ -20,12 +24,16 @@ struct InkPauseTests {
         canvas.mouseUp(with: mouse(.leftMouseUp, at: end))
         let ink = try canvas.snapshotInk(scale: 1)!.dataProvider!.data! as Data
 
-        delegate.toggleInk()
+        sendBacktick(to: panel, modifiers: .shift)
+        precondition(!panel.isPaused)
+        sendBacktick(to: panel)
         precondition(delegate.panel === panel && panel.isVisible)
         precondition(panel.ignoresMouseEvents && !panel.canBecomeKey && !panel.isKeyWindow)
         precondition(canvas.toolbar.isHidden)
         let pausedInk = try canvas.snapshotInk(scale: 1)!.dataProvider!.data! as Data
         precondition(pausedInk == ink)
+        sendBacktick(to: panel)
+        precondition(panel.isPaused)
 
         delegate.toggleInk()
         precondition(delegate.panel === panel && panel.isVisible)
@@ -36,6 +44,16 @@ struct InkPauseTests {
 
         panel.perform(.finish)
         precondition(delegate.panel == nil)
+    }
+
+    @MainActor private static func sendBacktick(to window: NSWindow?, modifiers: NSEvent.ModifierFlags = []) {
+        let backtick = "`"
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                                     windowNumber: window?.windowNumber ?? 0, context: nil,
+                                     characters: modifiers.contains(.shift) ? "~" : backtick,
+                                     charactersIgnoringModifiers: backtick,
+                                     isARepeat: false, keyCode: UInt16(kVK_ANSI_Grave))!
+        NSApp.sendEvent(event)
     }
 
     private static func mouse(_ type: NSEvent.EventType, at point: CGPoint) -> NSEvent {

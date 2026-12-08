@@ -3,6 +3,10 @@ import Carbon.HIToolbox
 import ServiceManagement
 
 final class ShortcutSettings: NSObject, NSWindowDelegate {
+    private final class SettingsStack: NSStackView {
+        override var isFlipped: Bool { true }
+    }
+
     let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 696),
                          styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
     private let message = NSTextField(wrappingLabelWithString: "")
@@ -37,13 +41,19 @@ final class ShortcutSettings: NSObject, NSWindowDelegate {
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
 
-        let stack = NSStackView()
+        let stack = SettingsStack()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 5
         stack.translatesAutoresizingMaskIntoConstraints = false
         let content = window.contentView!
-        content.addSubview(stack)
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = stack
+        content.addSubview(scroll)
         addLoginControls(to: stack)
         addPermissionControls(to: stack)
         for action in ShortcutAction.allCases {
@@ -70,17 +80,21 @@ final class ShortcutSettings: NSObject, NSWindowDelegate {
         stack.setCustomSpacing(14, after: stack.arrangedSubviews.last!)
         stack.addArrangedSubview(message)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            stack.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             message.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
         let reset = NSButton(title: "기본 단축키로 복원", target: self, action: #selector(restoreDefaults))
         reset.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(reset)
         NSLayoutConstraint.activate([
-            reset.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            reset.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18)
+            reset.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            reset.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            scroll.trailingAnchor.constraint(equalTo: reset.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
+            scroll.bottomAnchor.constraint(equalTo: reset.topAnchor, constant: -8)
         ])
         window.center()
     }
