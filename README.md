@@ -6,6 +6,8 @@
 
 도구별 동작과 설정 규칙은 [기능 명세](SPEC.md)에 정리했습니다.
 
+Lines는 [MIT 라이선스](LICENSE)로 배포합니다.
+
 ## Windows에서 실행하기
 
 [GitHub Releases](https://github.com/soulchicken/lines/releases)에서 `Lines-vX.Y.Z-windows-x64.zip`을 받아 압축을 풀고 `Lines.exe`를 실행하세요. .NET 런타임이 포함되어 있습니다.
