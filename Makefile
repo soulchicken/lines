@@ -21,7 +21,11 @@ $(APP)/Contents/Resources/%: Resources/%
 	mkdir -p $(APP)/Contents/Resources
 	cp $< $@
 
-$(APP)/Contents/_CodeSignature/CodeResources: $(BIN) $(PLIST) $(RESOURCES)
+$(APP)/Contents/Resources/LICENSE: LICENSE
+	mkdir -p $(APP)/Contents/Resources
+	cp $< $@
+
+$(APP)/Contents/_CodeSignature/CodeResources: $(BIN) $(PLIST) $(RESOURCES) $(APP)/Contents/Resources/LICENSE
 	codesign --force --sign - $(APP)
 
 run: all

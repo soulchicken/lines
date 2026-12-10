@@ -44,7 +44,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $archive = Join-Path $env:RUNNER_TEMP "Lines-v$version-windows-x64.zip"
-          Compress-Archive -LiteralPath (Join-Path $publish 'Lines.exe') -DestinationPath $archive -Force
+          Compress-Archive -LiteralPath (Join-Path $publish 'Lines.exe'), 'LICENSE' -DestinationPath $archive -Force
           "version=$version", "archive=$archive" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: GitHub Releases에 게시
